@@ -1,0 +1,50 @@
+import { supabase } from './supabase'
+import { blobToBase64 } from './image'
+import { validateAssessment } from './validate'
+import { DEMO_RESULT } from './demo'
+import { TASKS } from './tasks'
+import type { AggregateMetrics } from './metrics'
+import type { AiAssessment, ChildInfo, TaskResult } from '../types'
+
+export interface AnalysisOutcome {
+  result: AiAssessment
+  model: string
+}
+
+export const FRIENDLY_ERROR =
+  "We couldn't get the results just now. Please check the internet connection and try again. Nothing has been lost."
+
+/**
+ * One request with ALL task images and metrics. The child's name is never included.
+ */
+export async function analyse(
+  child: ChildInfo,
+  results: TaskResult[],
+  agg: AggregateMetrics,
+  demo: boolean,
+): Promise<AnalysisOutcome> {
+  if (demo || !supabase) {
+    await new Promise((r) => setTimeout(r, 1500))
+    return { result: DEMO_RESULT, model: 'demo' }
+  }
+
+  const tasks = []
+  for (const r of results) {
+    const def = TASKS.find((t) => t.id === r.taskId)!
+    tasks.push({
+      taskId: r.taskId,
+      label: def.label,
+      instruction: def.aiInstruction,
+      skipped: r.skipped,
+      image: r.blob && !r.skipped ? await blobToBase64(r.blob) : null,
+      metrics: r.metrics,
+    })
+  }
+  const body = { age: child.age, hand: child.hand, tasks, aggregate: agg }
+
+  const { data, error } = await supabase.functions.invoke('analyse', { body })
+  if (error || !data) throw new Error(FRIENDLY_ERROR)
+  const valid = validateAssessment((data as { result?: unknown }).result)
+  if (!valid) throw new Error(FRIENDLY_ERROR)
+  return { result: valid, model: String((data as { model?: string }).model ?? 'unknown') }
+}
