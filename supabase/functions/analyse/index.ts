@@ -2,6 +2,8 @@
 // To switch provider, edit callModel() below. The model name comes from AI_MODEL.
 //
 // Secrets (set with `supabase secrets set`): OPENROUTER_API_KEY, AI_MODEL
+// AI_MODEL may list several models separated by commas; they are tried in order
+// (handy with free models, which are often rate-limited).
 // JWT verification stays ON (default), so only signed-in adults can call this.
 
 const CORS = {
@@ -164,17 +166,20 @@ Deno.serve(async (req) => {
     if (bad) return json({ error: bad }, 400)
 
     const messages = buildMessages(body)
-    // Try once, then retry once if the reply is not valid JSON of the right shape.
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const models = model.split(',').map((m) => m.trim()).filter(Boolean)
+    // One model: try it twice. Several models: try each once, in order.
+    const plan = models.length > 1 ? models : [models[0], models[0]]
+    for (let attempt = 0; attempt < plan.length; attempt++) {
       const msgs = attempt === 0
         ? messages
         : [...messages, { role: 'user', content: 'Your last reply was not valid. Reply again with STRICT JSON ONLY in exactly the requested shape.' }]
       try {
-        const text = await callModel(msgs, apiKey, model)
+        const text = await callModel(msgs, apiKey, plan[attempt])
         const result = validate(extractJson(text))
-        if (result) return json({ result, model })
+        if (result) return json({ result, model: plan[attempt] })
       } catch (e) {
-        console.error('model call failed', attempt, (e as Error).message)
+        console.error('model call failed', attempt, plan[attempt], (e as Error).message)
+        await new Promise((r) => setTimeout(r, 1500))
       }
     }
     return json({ error: 'The AI reply could not be understood' }, 502)
