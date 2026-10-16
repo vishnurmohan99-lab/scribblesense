@@ -13,7 +13,7 @@ const sd = (a: number[]) => {
 }
 
 export function shakinessOf(steadiness: number): TaskStats['shakiness'] {
-  return steadiness >= 80 ? 'steady' : steadiness >= 60 ? 'slightly shaky' : 'shaky'
+  return steadiness >= 85 ? 'steady' : steadiness >= 72 ? 'slightly shaky' : 'shaky'
 }
 
 /**
