@@ -77,14 +77,12 @@ export function SetupScreen({ child, setChild, demo, allowAny, setAllowAny, onSt
         </button>
 
         <div className="rounded-[22px] bg-white p-4 text-[18px] leading-snug">
-          About 10 minutes. Warm-up, letters, copying, dictation and tracing. Pencil only; {nm} can rest their hand on the screen.
+          About 10 minutes. Warm-up, letters, copying, dictation and tracing. Pencil recommended; {nm} can rest their hand on the screen.
         </div>
-        {demo && (
-          <label className="flex items-center gap-3 text-[17px] text-ink">
-            <input type="checkbox" checked={allowAny} onChange={(e) => setAllowAny(e.target.checked)} className="h-6 w-6" />
-            Testing only: allow finger or mouse (real tests accept the pencil only)
-          </label>
-        )}
+        <label className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-[18px] leading-snug">
+          <input type="checkbox" checked={allowAny} onChange={(e) => setAllowAny(e.target.checked)} className="h-7 w-7 flex-none accent-[#E14578]" />
+          <span>Also allow finger and mouse. Off by default: the pencil gives the best results, and touch gives no pressure data.</span>
+        </label>
       </div>
 
       <button

@@ -349,10 +349,14 @@ export const WritingCanvas = forwardRef<CanvasHandle, Props>(function WritingCan
     if (e.pointerType === 'pen') lastPen.current = performance.now()
     if (disabled) return
     e.preventDefault()
-    // Pen only: touch and palm are ignored (a palm often lands just after the pen).
-    if (e.pointerType !== 'pen' && !allowAnyPointer) {
-      if (performance.now() - lastPen.current > 2000) onToast?.('Use the pencil to write')
-      return
+    if (e.pointerType !== 'pen') {
+      // A palm often lands just after the pen, so touch within 2s of the pen is always ignored.
+      if (e.pointerType === 'touch' && performance.now() - lastPen.current < 2000) return
+      // Pen only unless the grown-up allowed finger and mouse on the setup screen.
+      if (!allowAnyPointer) {
+        onToast?.('Use the pencil to write')
+        return
+      }
     }
     if (cur.current) return
     try { cvs.current!.setPointerCapture(e.pointerId) } catch { /* ignore */ }
