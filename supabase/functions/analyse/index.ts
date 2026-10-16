@@ -96,7 +96,8 @@ async function callModel(messages: Any[], apiKey: string, model: string): Promis
         model,
         messages,
         temperature: 0.2,
-        max_tokens: 1800,
+        // reasoning models spend part of this on thinking, so leave plenty of room
+        max_tokens: 6000,
         ...(withJsonMode ? { response_format: { type: 'json_object' } } : {}),
       }),
     })
@@ -105,8 +106,13 @@ async function callModel(messages: Any[], apiKey: string, model: string): Promis
   if (res.status === 400) res = await request(false)
   if (!res.ok) throw new Error(`Provider error ${res.status}: ${(await res.text()).slice(0, 200)}`)
   const data = await res.json()
-  const content = data?.choices?.[0]?.message?.content
-  if (typeof content !== 'string') throw new Error('Empty model reply')
+  const msg = data?.choices?.[0]?.message
+  const content = typeof msg?.content === 'string' && msg.content.trim()
+    ? msg.content
+    : typeof msg?.reasoning === 'string' ? msg.reasoning : ''
+  if (!content.trim()) {
+    throw new Error(`Empty model reply (finish_reason ${data?.choices?.[0]?.finish_reason ?? 'unknown'}, ${data?.error?.message ?? 'no error'})`)
+  }
   return content
 }
 
@@ -177,6 +183,7 @@ Deno.serve(async (req) => {
         const text = await callModel(msgs, apiKey, plan[attempt])
         const result = validate(extractJson(text))
         if (result) return json({ result, model: plan[attempt] })
+        console.error('model reply was not valid JSON of the right shape', attempt, plan[attempt], text.slice(0, 200))
       } catch (e) {
         console.error('model call failed', attempt, plan[attempt], (e as Error).message)
         await new Promise((r) => setTimeout(r, 1500))
