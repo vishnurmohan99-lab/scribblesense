@@ -21,18 +21,18 @@ export function HomeScreen({ onStart }: { onStart: () => void }) {
           <img src="/assets/fig-logo.png" alt="" className="w-[72px]" />
         </div>
       </div>
-      {TILES.map(([n, img, cx, cy, c, r, rot]) => (
-        <div key={n} className="absolute flex w-[170px] flex-col items-center gap-[10px]" style={{ left: cx - 85, top: cy - 60 }}>
+      {TILES.map(([n, img, cx, cy, c, r, rot], i) => (
+        <div key={n} className="absolute flex w-[170px] animate-bob flex-col items-center gap-[10px]" style={{ left: cx - 85, top: cy - 60, animationDelay: `${i * 0.35}s`, animationDuration: `${3 + (i % 3) * 0.6}s` }}>
           <div className="flex h-[120px] w-[132px] items-center justify-center border-[2.5px] bg-white" style={{ borderColor: c, borderRadius: r, transform: `rotate(${rot}deg)` }}>
             <div className="h-[88px] w-[92px] bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(/assets/${img}.png)` }} />
           </div>
           <div className="w-[150px] text-center text-[21px] font-bold leading-none text-ink">{n}</div>
         </div>
       ))}
-      <img src="/assets/m7.png" alt="" className="absolute left-[232px] top-[442px] w-[340px] mix-blend-multiply" />
+      <img src="/assets/m7.png" alt="" className="absolute left-[232px] top-[442px] w-[340px] animate-bob mix-blend-multiply" style={{ animationDuration: '4.2s' }} />
       <div className="absolute left-[372px] top-[636px] w-[90px] -rotate-[8deg] text-center text-[14px] font-bold leading-none text-white">Continue Learning</div>
       <div className="absolute inset-x-0 top-[988px] text-center text-[18px] text-ink">Help us to understand your child’s needs better</div>
-      <button onClick={onStart} className="absolute left-[232px] top-[1026px] flex h-[65px] w-[370px] items-center justify-center rounded-[30px] bg-pink text-[26px] font-bold text-white">Start Diagnosis</button>
+      <button onClick={onStart} className="absolute left-[232px] top-[1026px] flex h-[65px] w-[370px] animate-ring items-center justify-center rounded-[30px] bg-pink text-[26px] font-bold text-white">Start Diagnosis</button>
     </div>
   )
 }

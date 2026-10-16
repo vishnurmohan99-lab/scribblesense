@@ -19,9 +19,9 @@ export function FinishScreen({ name, status, error, onView, onRetry }: Props) {
         <div key={i} className="absolute top-0" style={{ left: `${c.x}%`, width: c.w, height: c.h, borderRadius: c.r, background: c.bg, animation: `fall ${c.d}s linear ${c.dl}s infinite` }} />
       ))}
       <div className="absolute inset-x-[23px] top-[88px] flex h-[84px] items-center justify-center rounded-[40px] bg-pink text-[32px] font-bold text-white">All tasks finished</div>
-      <img src="/assets/m7.png" alt="" className="absolute left-1/2 top-[290px] -ml-[190px] w-[380px] mix-blend-multiply" />
-      <div className="absolute inset-x-0 top-[720px] text-center text-[104px] font-bold leading-none">Great job!</div>
-      <div className="absolute inset-x-0 top-[850px] text-center text-[32px]">You finished all the writing, {name}.</div>
+      <img src="/assets/m7.png" alt="" className="absolute left-1/2 top-[290px] -ml-[190px] w-[380px] animate-bob mix-blend-multiply" />
+      <div className="absolute inset-x-0 top-[720px] animate-pop text-center text-[104px] font-bold leading-none">Great job!</div>
+      <div className="absolute inset-x-0 top-[850px] animate-fade-up text-center text-[32px]" style={{ animationDelay: '.4s' }}>You finished all the writing, {name}.</div>
       {status === 'error' && (
         <div className="absolute inset-x-[60px] top-[1020px] rounded-2xl bg-white p-3 text-center text-[18px] text-concern-ink">{error}</div>
       )}

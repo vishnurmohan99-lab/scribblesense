@@ -4,7 +4,7 @@ import { Toast } from '../components/Toast'
 import { Modal, btnGhost, btnPrimary } from '../components/Modal'
 import { WritingCanvas, type CanvasHandle, type GuideKind, type TraceLive } from '../components/WritingCanvas'
 import { computeMetrics } from '../lib/metrics'
-import { speak, stopSpeaking } from '../lib/speech'
+import { onSpeaking, speak, stopSpeaking } from '../lib/speech'
 import type { TaskDef } from '../lib/tasks'
 import type { TaskResult } from '../types'
 
@@ -35,7 +35,22 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
   const [toast, setToast] = useState('')
   const [confirmExit, setConfirmExit] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [speaking, setSpeaking] = useState(false)
+  const [cheer, setCheer] = useState<{ id: number; text: string } | null>(null)
   const toastTimer = useRef<number>()
+
+  useEffect(() => onSpeaking(setSpeaking), [])
+
+  // a friendly mascot cheers at a few moments (never on every stroke)
+  const cheered = useRef(new Set<number>())
+  useEffect(() => {
+    const msg = n === 1 ? 'Nice start!' : n === 4 ? 'You are doing great!' : n === 8 ? 'Wow, keep going!' : ''
+    if (!msg || cheered.current.has(n)) return
+    cheered.current.add(n)
+    setCheer({ id: n, text: msg })
+    const t = window.setTimeout(() => setCheer(null), 2400)
+    return () => window.clearTimeout(t)
+  }, [n])
 
   const guide: GuideKind = warm ? 'warmup' : def.key === 't4' ? 'shape' : 'lines'
   const isT2 = def?.key === 't2'
@@ -95,7 +110,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
 
       <div className="absolute inset-x-[23px] top-[218px] flex h-[866px] flex-col gap-2 rounded-[25px]">
         <div className="flex min-h-[62px] flex-none items-center gap-[14px] rounded-[34px] bg-white/70 px-[10px] py-2 shadow-[0_4px_14px_rgba(123,79,208,.12)]">
-          <button onClick={speakPrompt} aria-label="Hear it" className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-pink">
+          <button onClick={speakPrompt} aria-label="Hear it" className={`flex h-14 w-14 flex-none items-center justify-center rounded-full bg-pink ${speaking ? 'animate-ring' : ''}`}>
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M18.5 6a8.5 8.5 0 0 1 0 12" /></svg>
           </button>
           {isT2 && <div className="min-w-0 flex-1 rounded-[18px] bg-white px-4 py-[6px] text-[24px] leading-tight">{def.sentence}</div>}
@@ -167,6 +182,12 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
             onTrace={setTrace}
             onWarn={setWarn}
           />
+          {cheer && (
+            <div key={cheer.id} className="pointer-events-none absolute bottom-3 left-3 z-10 flex items-end gap-2 animate-cheer">
+              <img src="/assets/m5.png" alt="" className="h-[84px] animate-wiggle" />
+              <div className="mb-3 rounded-[22px] rounded-bl-md bg-white px-4 py-2 text-[20px] font-bold text-pink-dark shadow-[0_6px_18px_rgba(123,79,208,.25)]">{cheer.text}</div>
+            </div>
+          )}
           {warm && (
             <div className="pointer-events-none absolute bottom-[18px] left-1/2 flex -translate-x-1/2 items-center gap-[10px] whitespace-nowrap rounded-[30px] bg-white py-2 pl-3 pr-5 text-[19px] text-ink shadow-[0_4px_14px_rgba(73,66,104,.12)]">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-pink"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg></span>
@@ -183,7 +204,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
             <>
               <div className="pointer-events-none absolute inset-0 rounded-2xl transition-[box-shadow] duration-150" style={{ boxShadow: `inset 0 0 0 ${ringW}px ${ringC}, inset 0 0 60px ${glowC}` }} />
               {liveMsg && (
-                <div className="pointer-events-none absolute bottom-[22px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[30px] px-[26px] py-[10px] text-[24px] font-bold text-white shadow-[0_6px_18px_rgba(0,0,0,.2)]" style={{ background: trace.off ? '#C9243F' : GOOD }}>{liveMsg}</div>
+                <div key={liveMsg} className="pointer-events-none absolute bottom-[22px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[30px] px-[26px] py-[10px] text-[24px] font-bold text-white shadow-[0_6px_18px_rgba(0,0,0,.2)] animate-pop" style={{ background: trace.off ? '#C9243F' : GOOD }}>{liveMsg}</div>
               )}
             </>
           )}
@@ -196,7 +217,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
         </div>
       </div>
 
-      <button onClick={done} disabled={busy} className="absolute left-[232px] top-[1108px] flex h-[65px] w-[370px] items-center justify-center gap-[10px] rounded-[30px] bg-[rgba(217,22,86,0.8)] text-[24px] font-bold text-white shadow-[0_4px_4px_rgba(0,0,0,.25)]">
+      <button onClick={done} disabled={busy} className={`absolute left-[232px] top-[1108px] flex h-[65px] w-[370px] items-center justify-center gap-[10px] rounded-[30px] bg-[rgba(217,22,86,0.8)] text-[24px] font-bold text-white shadow-[0_4px_4px_rgba(0,0,0,.25)] ${n > 0 || warm ? 'animate-ring' : 'opacity-90'}`}>
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
         Done
       </button>

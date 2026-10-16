@@ -146,5 +146,6 @@ export default function App() {
       />
     )
 
-  return <Stage mode={adult ? 'Grown-up' : 'Child'} onHome={phase === 'setup' || !session ? undefined : () => { if (phase === 'home') toSetup() }}>{body}</Stage>
+  const screenKey = `${session}-${phase}-${taskIdx}`
+  return <Stage mode={adult ? 'Grown-up' : 'Child'} onHome={phase === 'setup' || !session ? undefined : () => { if (phase === 'home') toSetup() }}><div key={screenKey} className="absolute inset-0 animate-screen-in">{body}</div></Stage>
 }

@@ -20,6 +20,18 @@
   button { font-family: inherit; cursor: pointer; }
 }
 
+/* press feedback (uses the separate `scale` property so it never fights translate/rotate classes) */
+button:not(:disabled) { transition: scale .12s ease, opacity .2s ease; }
+button:not(:disabled):active { scale: .95; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
 @keyframes fall {
   0% { transform: translateY(-120px) rotate(0); }
   100% { transform: translateY(1300px) rotate(360deg); }

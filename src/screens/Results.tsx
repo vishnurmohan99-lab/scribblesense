@@ -73,7 +73,7 @@ export function ResultsScreen(p: Props) {
             Demo mode: the AI parts are example results, not based on {name}'s writing.
           </div>
         )}
-        <div className="flex items-center gap-[26px] rounded-[25px] border-[3px] px-7 py-5" style={{ background: O.tint, borderColor: O.dot }}>
+        <div className="flex animate-pop items-center gap-[26px] rounded-[25px] border-[3px] px-7 py-5" style={{ background: O.tint, borderColor: O.dot }}>
           <div className="flex h-[70px] w-[70px] flex-none items-center justify-center rounded-full text-[38px] font-bold text-[#201a10]" style={{ background: O.dot }}>{O.sym}</div>
           <div className="flex flex-1 flex-col gap-[6px]">
             <div className="text-[38px] font-bold leading-[1.1]" style={{ color: O.ink }}>{ov.title}</div>
@@ -82,10 +82,10 @@ export function ResultsScreen(p: Props) {
         </div>
 
         <div className="grid grid-cols-2 gap-[14px]">
-          {cards.map((k) => {
+          {cards.map((k, ci) => {
             const L = LV[k.l]
             return (
-              <div key={k.title} className="flex flex-col gap-[9px] rounded-[25px] border-[3px] border-t-[8px] border-[#EECBF4] bg-white px-[18px] py-4" style={{ borderTopColor: L.dot }}>
+              <div key={k.title} className="flex animate-fade-up flex-col gap-[9px] rounded-[25px] border-[3px] border-t-[8px] border-[#EECBF4] bg-white px-[18px] py-4" style={{ borderTopColor: L.dot, animationDelay: `${0.15 + ci * 0.08}s` }}>
                 <div className="flex items-center gap-[10px]">
                   <div className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-full font-bold" style={{ background: L.tint, color: L.ink, fontSize: k.gs }}>{k.glyph}</div>
                   <div className="text-[18px] font-bold leading-[1.2]">{k.title}</div>
@@ -106,8 +106,8 @@ export function ResultsScreen(p: Props) {
 
         <div className="text-[26px] font-bold">Writing samples</div>
         <div className="grid grid-cols-2 gap-[14px]">
-          {thumbs.map(({ r, t, boxes, cap, aiNote }) => (
-            <div key={r.taskId} className="flex flex-col gap-[6px] rounded-[25px] bg-[#EECBF4] p-3">
+          {thumbs.map(({ r, t, boxes, cap, aiNote }, ti) => (
+            <div key={r.taskId} style={{ animationDelay: `${0.9 + ti * 0.1}s` }} className="flex animate-fade-up flex-col gap-[6px] rounded-[25px] bg-[#EECBF4] p-3">
               <div className="relative overflow-hidden rounded-[14px] bg-[#FFFEFA]" style={{ aspectRatio: `${r.width} / ${r.height}` }}>
                 <img src={r.url} alt={`${t.label} sample`} className="absolute inset-0 h-full w-full" />
                 {boxes.map((b, i) => (
@@ -126,7 +126,7 @@ export function ResultsScreen(p: Props) {
             <div className="text-[26px] font-bold">Practice ideas</div>
             <div className="grid grid-cols-1 gap-[14px]">
               {p.ai.tips.map((t, i) => (
-                <div key={i} className="flex gap-[14px] rounded-[25px] border-[3px] border-[#EECBF4] bg-white px-5 py-4">
+                <div key={i} style={{ animationDelay: `${1.3 + i * 0.12}s` }} className="flex animate-fade-up gap-[14px] rounded-[25px] border-[3px] border-[#EECBF4] bg-white px-5 py-4">
                   <div className="flex h-[42px] w-[42px] flex-none items-center justify-center rounded-full bg-pink text-[22px] font-bold text-white">{i + 1}</div>
                   <div className="flex flex-col gap-[6px]"><div className="text-[19px] font-bold">{t.title}</div><div className="text-[17px] leading-[1.4]">{t.detail}</div></div>
                 </div>

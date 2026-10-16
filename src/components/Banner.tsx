@@ -23,7 +23,7 @@ export function Banner({ title, sub, onBack, dots, children }: Props) {
       {dots !== undefined && (
         <div className="absolute right-[34px] top-[34px] flex gap-2">
           {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-4 w-4 rounded-full border-2 border-white" style={{ background: i < dots ? '#fff' : i === dots ? '#FFE9A8' : 'transparent' }} />
+            <div key={i} className={`h-4 w-4 rounded-full border-2 border-white transition-all duration-500 ${i === dots ? 'scale-125 animate-ring' : ''}`} style={{ background: i < dots ? '#fff' : i === dots ? '#FFE9A8' : 'transparent' }} />
           ))}
         </div>
       )}

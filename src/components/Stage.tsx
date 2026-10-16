@@ -19,9 +19,15 @@ export function Stage({ children, mode, onHome }: Props) {
     const f = () => setScale(calc())
     window.addEventListener('resize', f)
     window.addEventListener('orientationchange', f)
+    window.visualViewport?.addEventListener('resize', f)
+    const ro = new ResizeObserver(f)
+    ro.observe(document.documentElement)
+    f()
     return () => {
       window.removeEventListener('resize', f)
       window.removeEventListener('orientationchange', f)
+      window.visualViewport?.removeEventListener('resize', f)
+      ro.disconnect()
     }
   }, [])
   return (
