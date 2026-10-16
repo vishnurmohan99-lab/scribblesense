@@ -12,6 +12,45 @@ const sd = (a: number[]) => {
   return Math.sqrt(mean(a.map((v) => (v - m) ** 2)))
 }
 
+const SPACING = 3 // px between resampled points
+
+/** Resample a stroke to even spacing so the measure does not depend on how fast the pen moved. */
+function resample(pts: { x: number; y: number }[]): { x: number; y: number }[] {
+  const out = [{ x: pts[0].x, y: pts[0].y }]
+  let carry = 0
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i]
+    const d = Math.hypot(b.x - a.x, b.y - a.y)
+    if (!d) continue
+    let pos = SPACING - carry
+    while (pos <= d) {
+      const t = pos / d
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+      pos += SPACING
+    }
+    carry = d - (pos - SPACING)
+  }
+  return out
+}
+
+/**
+ * Smoothness 0-100 from hand tremor. Tremor shows up as small sideways wobble everywhere along a
+ * stroke, while corners and curves are sparse, so we use the MEDIAN second difference of the
+ * resampled path (corners barely move a median). Heuristic for screening, not a clinical measure.
+ */
+export function steadinessOf(strokes: Stroke[]): number {
+  const d2: number[] = []
+  for (const s of strokes) {
+    if (s.pts.length < 5) continue
+    const r = resample(s.pts)
+    for (let i = 1; i < r.length - 1; i++) d2.push(Math.hypot(r[i + 1].x - 2 * r[i].x + r[i - 1].x, r[i + 1].y - 2 * r[i].y + r[i - 1].y))
+  }
+  if (d2.length < 12) return 100
+  d2.sort((a, b) => a - b)
+  const wobble = d2[Math.floor(d2.length / 2)]
+  return Math.round(Math.max(0, Math.min(100, 100 - 35 * Math.max(0, wobble - 0.6))))
+}
+
 export function emptyMetrics(): Metrics {
   return {
     strokeCount: 0, pointCount: 0, writingTimeSec: 0, inkTimeSec: 0, lettersEstimate: 0,
@@ -72,34 +111,12 @@ export function computeMetrics(strokes: Stroke[], countsLetters: boolean): Metri
   const pressureSupported = pMax - pMin > 0.02
   const avgP = mean(pressures)
 
-  // Length, speed, steadiness
+  // Length and speed
   let length = 0
-  let devSum = 0
-  let devN = 0
-  let segSum = 0
-  let segN = 0
   for (const s of valid) {
-    for (let k = 1; k < s.pts.length; k++) {
-      const d = Math.hypot(s.pts[k].x - s.pts[k - 1].x, s.pts[k].y - s.pts[k - 1].y)
-      length += d
-      segSum += d
-      segN += 1
-    }
-    // deviation of each point from a 5-point moving average = jitter
-    for (let k = 2; k < s.pts.length - 2; k++) {
-      let ax = 0
-      let ay = 0
-      for (let j = -2; j <= 2; j++) {
-        ax += s.pts[k + j].x
-        ay += s.pts[k + j].y
-      }
-      devSum += Math.hypot(s.pts[k].x - ax / 5, s.pts[k].y - ay / 5)
-      devN += 1
-    }
+    for (let k = 1; k < s.pts.length; k++) length += Math.hypot(s.pts[k].x - s.pts[k - 1].x, s.pts[k].y - s.pts[k - 1].y)
   }
-  const meanSeg = segN ? segSum / segN : 0
-  const jitterNorm = devN && meanSeg ? devSum / devN / meanSeg : 0
-  const steadiness = Math.round(100 / (1 + jitterNorm * 2))
+  const steadiness = steadinessOf(valid)
 
   const glyphs = estimateGlyphs(valid)
   const minutes = writingMs / 60000
