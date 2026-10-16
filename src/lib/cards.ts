@@ -25,9 +25,9 @@ const rank: Record<Lv, number> = { g: 0, a: 1, r: 2, n: -1 }
 const NO_DATA = 'Not enough writing to check this.'
 
 /** The eight skill cards of the design. Some come from the AI's review, some from pen data. */
-export function buildCards(ai: AiAssessment | null, agg: AggregateMetrics, trace: TraceResult | undefined, shape: string): Card[] {
+export function buildCards(ai: AiAssessment | null, agg: AggregateMetrics, trace: TraceResult | undefined, shape: string, aiMissing = false): Card[] {
   const aiCard = (glyph: string, gs: number, title: string, keys: (keyof AiAssessment)[]): Card => {
-    if (!ai) return { glyph, gs, title, l: 'n', line: NO_DATA, src: 'ai' }
+    if (!ai) return { glyph, gs, title, l: 'n', line: aiMissing ? 'The AI review is not ready yet.' : NO_DATA, src: 'ai' }
     const items = keys.map((k) => ai[k] as { level: Level; explanation: string })
     const worst = items.reduce((a, b) => (rank[fromAi(b.level)] > rank[fromAi(a.level)] ? b : a))
     return { glyph, gs, title, l: fromAi(worst.level), line: worst.explanation, src: 'ai' }
@@ -69,11 +69,16 @@ export function buildCards(ai: AiAssessment | null, agg: AggregateMetrics, trace
 
 const OV: Record<OverallLevel, Lv> = { Typical: 'g', 'Some areas to watch': 'a', 'Recommend specialist review': 'r' }
 
-export function overallView(ai: AiAssessment | null, name: string): { l: Lv; title: string; text: string } {
+export function overallView(ai: AiAssessment | null, name: string, aiMissing = false): { l: Lv; title: string; text: string } {
+  if (!ai && aiMissing)
+    return {
+      l: 'n', title: 'AI review not ready',
+      text: 'The pen measurements and your samples are below. The AI part (letters, spelling, reversals and the summary) is not available yet.',
+    }
   if (!ai)
     return {
       l: 'n', title: 'Not enough writing yet',
       text: 'There was too little writing to give a summary. Retake the test and write a little more in each task.',
     }
-  return { l: OV[ai.overall.level], title: ai.overall.level, text: ai.overall.summary.replace(/\bThe child\b/g, name) }
+  return { l: OV[ai!.overall.level], title: ai!.overall.level, text: ai!.overall.summary.replace(/\bThe child\b/g, name) }
 }

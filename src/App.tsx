@@ -143,6 +143,7 @@ export default function App() {
           setChildId(null); setChild(NEW_CHILD); toSetup()
         }}
         onRetake={toSetup}
+        aiMissing={enough && !outcome} aiStatus={aStatus} onRetryAi={() => runAnalysis(results, agg)}
       />
     )
 

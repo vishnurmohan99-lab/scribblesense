@@ -11,6 +11,8 @@ export interface AnalysisOutcome {
   model: string
 }
 
+export const SLOW_ERROR =
+  'The AI is taking too long (free AI models are often busy). You can try again, or look at the pen measurements now.'
 export const FRIENDLY_ERROR =
   "We couldn't get the results just now. Please check the internet connection and try again. Nothing has been lost."
 
@@ -42,7 +44,9 @@ export async function analyse(
   }
   const body = { age: child.age, hand: child.hand, tasks, aggregate: agg }
 
-  const { data, error } = await supabase.functions.invoke('analyse', { body })
+  // never wait forever: the function itself stops after about two minutes
+  const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error(SLOW_ERROR)), 135_000))
+  const { data, error } = await Promise.race([supabase.functions.invoke('analyse', { body }), timeout])
   if (error || !data) throw new Error(FRIENDLY_ERROR)
   const valid = validateAssessment((data as { result?: unknown }).result)
   if (!valid) throw new Error(FRIENDLY_ERROR)

@@ -22,6 +22,10 @@ interface Props {
   onSave: () => Promise<void>
   onDeleteData: () => Promise<void>
   onRetake: () => void
+  /** enough writing to review, but the AI result is missing */
+  aiMissing: boolean
+  aiStatus: 'running' | 'done' | 'error'
+  onRetryAi: () => void
 }
 
 const fmtDur = (s: number) => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`
@@ -34,8 +38,8 @@ export function ResultsScreen(p: Props) {
   const tracingTask = p.tasks.find((t) => t.key === 't4')!
   const tracing = p.results.find((r) => r.taskId === 'tracing')?.trace
 
-  const cards = useMemo(() => buildCards(p.ai, p.agg, tracing, tracingTask.shape ?? 'shape'), [p.ai, p.agg, tracing, tracingTask.shape])
-  const ov = overallView(p.ai, name)
+  const cards = useMemo(() => buildCards(p.ai, p.agg, tracing, tracingTask.shape ?? 'shape', p.aiMissing), [p.ai, p.agg, tracing, tracingTask.shape, p.aiMissing])
+  const ov = overallView(p.ai, name, p.aiMissing)
   const O = LV[ov.l]
 
   const details = useMemo(() => buildTaskDetails(p.tasks, p.results, p.ai), [p.tasks, p.results, p.ai])
@@ -77,6 +81,16 @@ export function ResultsScreen(p: Props) {
         {p.demo && (
           <div className="rounded-2xl border-[3px] border-concern bg-concern-tint px-4 py-2 text-[18px] font-bold text-concern-ink">
             Demo mode: the AI parts are example results, not based on {name}'s writing.
+          </div>
+        )}
+        {p.aiMissing && (
+          <div className="flex items-center gap-3 rounded-2xl border-[3px] border-watch bg-watch-tint px-4 py-3 text-[18px] font-bold text-watch-ink">
+            <div className="flex-1">
+              {p.aiStatus === 'running' ? 'The AI review is still running. This page fills in by itself when it is ready.' : 'The AI review did not finish.'}
+            </div>
+            {p.aiStatus !== 'running' && (
+              <button onClick={p.onRetryAi} className="h-12 rounded-[24px] bg-pink px-5 text-[18px] font-bold text-white">Try AI review again</button>
+            )}
           </div>
         )}
         <div className="flex animate-pop items-center gap-[26px] rounded-[25px] border-[3px] px-7 py-5" style={{ background: O.tint, borderColor: O.dot }}>

@@ -143,6 +143,8 @@ async function callModel(messages: Any[], apiKey: string, model: string): Promis
         max_tokens: 6000,
         ...(withJsonMode ? { response_format: { type: 'json_object' } } : {}),
       }),
+      // slow models must not hold the request open: give up on this one and try the next
+      signal: AbortSignal.timeout(50_000),
     })
   let res = await request(true)
   // some models (notably free ones) reject JSON mode: try again without it
@@ -218,7 +220,9 @@ Deno.serve(async (req) => {
     const models = model.split(',').map((m) => m.trim()).filter(Boolean)
     // One model: try it twice. Several models: try each once, in order.
     const plan = models.length > 1 ? models : [models[0], models[0]]
+    const deadline = Date.now() + 110_000 // stay inside the platform's time limit
     for (let attempt = 0; attempt < plan.length; attempt++) {
+      if (Date.now() > deadline) break
       const msgs = attempt === 0
         ? messages
         : [...messages, { role: 'user', content: 'Your last reply was not valid. Reply again with STRICT JSON ONLY in exactly the requested shape.' }]
@@ -232,7 +236,7 @@ Deno.serve(async (req) => {
         await new Promise((r) => setTimeout(r, 1500))
       }
     }
-    return json({ error: 'The AI reply could not be understood' }, 502)
+    return json({ error: 'The AI did not answer in time or its reply could not be understood' }, 502)
   } catch (e) {
     console.error(e)
     return json({ error: 'Something went wrong' }, 500)

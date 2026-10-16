@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+
 const COLS = ['#9B6BD6', '#D9A441', '#3F9D62', '#D6753F', '#C77CB8']
 const CONFETTI = Array.from({ length: 30 }, (_, i) => ({
   x: (i * 37 + 11) % 96, w: 14 + (i % 4) * 6, h: i % 3 === 0 ? 14 + (i % 4) * 6 : 30,
@@ -13,6 +15,13 @@ interface Props {
 }
 
 export function FinishScreen({ name, status, error, onView, onRetry }: Props) {
+  const [secs, setSecs] = useState(0)
+  useEffect(() => {
+    if (status !== 'running') { setSecs(0); return }
+    const id = window.setInterval(() => setSecs((n) => n + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [status])
+  const slow = status === 'running' && secs >= 8
   return (
     <div className="absolute inset-0 overflow-hidden">
       {CONFETTI.map((c, i) => (
@@ -23,7 +32,17 @@ export function FinishScreen({ name, status, error, onView, onRetry }: Props) {
       <div className="absolute inset-x-0 top-[720px] animate-pop text-center text-[104px] font-bold leading-none">Great job!</div>
       <div className="absolute inset-x-0 top-[850px] animate-fade-up text-center text-[32px]" style={{ animationDelay: '.4s' }}>You finished all the writing, {name}.</div>
       {status === 'error' && (
-        <div className="absolute inset-x-[60px] top-[1020px] rounded-2xl bg-white p-3 text-center text-[18px] text-concern-ink">{error}</div>
+        <div className="absolute inset-x-[60px] top-[985px] rounded-2xl bg-white p-3 text-center text-[18px] text-concern-ink">{error}</div>
+      )}
+      {slow && (
+        <div className="absolute inset-x-[60px] top-[985px] animate-fade-up rounded-2xl bg-white p-3 text-center text-[18px] text-ink">
+          Still working ({secs}s). The AI can take a minute or two, especially the free models.
+        </div>
+      )}
+      {(slow || status === 'error') && (
+        <button onClick={onView} className="absolute left-[232px] top-[1040px] flex h-[55px] w-[370px] items-center justify-center rounded-[30px] border-[3px] border-pink bg-white text-[20px] font-bold text-pink-dark">
+          See pen results now
+        </button>
       )}
       <button
         onClick={status === 'error' ? onRetry : onView}
