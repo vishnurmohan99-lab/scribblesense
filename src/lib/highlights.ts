@@ -21,7 +21,7 @@ export function highlights(strokes: Stroke[], w: number, h: number): Box[] {
       const ys = s.pts.map((p) => p.y)
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
       const row = Math.max(0, Math.min(4, Math.floor(((y0 + y1) / 2 - ROW_TOP) / ROW_H)))
-      return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0, base: ROW_TOP + row * ROW_H + 104 }
+      return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0, base: ROW_TOP + row * ROW_H + 72 }
     })
   const big = bs.filter((b) => b.w + b.h > 12)
   const mh = med(big.map((b) => b.h))

@@ -40,6 +40,7 @@ interface Props {
 }
 
 const GREEN = '#3F9D62'
+const CARD_H = 112 // height of a writing card inside its 136px row slot
 const OFF = '#E0314B'
 const TOL = 24 // design units away from the line before it counts as "off"
 const VB_W = 806
@@ -108,20 +109,33 @@ function band(ctx: CanvasRenderingContext2D, path: Path2D, bandW: number) {
 function drawGuides(ctx: CanvasRenderingContext2D, w: number, h: number, guide: GuideKind, rowLabels: boolean, shape?: [number, number][]) {
   ctx.clearRect(0, 0, w, h)
   if (guide === 'lines') {
-    const rows = Math.ceil((h - ROW_TOP) / ROW_H)
+    // each row is a white card with four guide lines (top, dashed mid, baseline, bottom)
+    const rows = Math.min(5, Math.ceil((h - ROW_TOP) / ROW_H))
     ctx.lineCap = 'butt'
     for (let i = 0; i < rows; i++) {
       const y0 = ROW_TOP + i * ROW_H
-      ctx.setLineDash([]); ctx.strokeStyle = '#EFE6D3'; ctx.lineWidth = 2
-      line(ctx, 0, y0 + 24, w, y0 + 24)
-      ctx.setLineDash([10, 8]); ctx.strokeStyle = '#CDBF9F'; ctx.lineWidth = 2.5
-      line(ctx, 0, y0 + 64, w, y0 + 64)
-      ctx.setLineDash([]); ctx.strokeStyle = '#8E7F66'; ctx.lineWidth = 3.5
-      line(ctx, 0, y0 + 104, w, y0 + 104)
+      ctx.setLineDash([])
+      ctx.fillStyle = 'rgba(255,255,255,.85)'
+      ctx.strokeStyle = '#D9B8E3'
+      ctx.lineWidth = 2.5
+      roundRect(ctx, 10, y0, w - 20, CARD_H, 18)
+      ctx.fill()
+      ctx.stroke()
+      ctx.save()
+      roundRect(ctx, 10, y0, w - 20, CARD_H, 18)
+      ctx.clip()
+      for (const [o, lw, c, dashed] of [[12, 2, '#C9B6D6', false], [42, 2.5, '#CDBF9F', true], [72, 3.5, '#8E7F66', false], [100, 2, '#C9B6D6', false]] as const) {
+        ctx.setLineDash(dashed ? [10, 8] : [])
+        ctx.strokeStyle = c
+        ctx.lineWidth = lw
+        line(ctx, 10, y0 + o, w - 10, y0 + o)
+      }
+      ctx.restore()
       if (rowLabels) {
+        ctx.setLineDash([])
         ctx.fillStyle = '#A79BB8'
         ctx.font = "700 26px 'Comic Neue', 'Comic Sans MS', cursive"
-        ctx.fillText(String(i + 1), 14, y0 + 83)
+        ctx.fillText(String(i + 1), 24, y0 + 61)
       }
     }
   } else {
@@ -142,6 +156,16 @@ function drawGuides(ctx: CanvasRenderingContext2D, w: number, h: number, guide: 
     ctx.restore()
   }
   ctx.setLineDash([])
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
 }
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
@@ -364,7 +388,8 @@ export const WritingCanvas = forwardRef<CanvasHandle, Props>(function WritingCan
           // lined tasks: stay inside the row where the stroke started
           const rw = Math.floor((p.y - ROW_TOP) / ROW_H)
           if (c.row === undefined) c.row = Math.max(0, Math.min(4, rw))
-          outside = rw !== c.row
+          const ry = p.y - ROW_TOP - c.row * ROW_H
+          outside = rw !== c.row || ry < -4 || ry > CARD_H + 4
         }
         p.off = outside
         if (outside !== warned.current) { warned.current = outside; onWarn?.(outside) }
