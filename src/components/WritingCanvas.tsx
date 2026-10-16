@@ -10,6 +10,8 @@ export interface TraceLive {
   cov: number
   off: boolean
   side: '' | 'in' | 'out'
+  /** % of pen points so far that left the line */
+  offPct: number
 }
 
 export interface CanvasHandle {
@@ -33,6 +35,8 @@ interface Props {
   onToast?: (msg: string) => void
   onInkChange?: (strokeCount: number) => void
   onTrace?: (t: TraceLive) => void
+  /** warm-up and lined tasks: the pen is outside its line or row right now */
+  onWarn?: (outside: boolean) => void
 }
 
 const GREEN = '#3F9D62'
@@ -48,6 +52,22 @@ const WARM_PATHS: { d: string; x: number; y: number; rot: number }[] = [
   { d: 'M300 590 A100 100 0 1 0 100 590 A100 100 0 1 0 300 590', x: 300, y: 590, rot: -90 },
   { d: 'M700 590 A140 80 0 1 0 420 590 A140 80 0 1 0 700 590', x: 700, y: 590, rot: -90 },
 ]
+
+let warmSamples: [number, number][] | null = null
+/** points along the warm-up paths, used to tell when the pen leaves them */
+function warmGuide(): [number, number][] {
+  if (!warmSamples) {
+    const g: [number, number][] = []
+    for (const wp of WARM_PATHS) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      el.setAttribute('d', wp.d)
+      const len = el.getTotalLength()
+      for (let l = 0; l <= len; l += 5) { const q = el.getPointAtLength(l); g.push([q.x, q.y]) }
+    }
+    warmSamples = g
+  }
+  return warmSamples
+}
 
 const mapTo = (w: number, h: number) => {
   const s = Math.min(w / VB_W, h / VB_H)
@@ -86,23 +106,22 @@ function band(ctx: CanvasRenderingContext2D, path: Path2D, bandW: number) {
 }
 
 function drawGuides(ctx: CanvasRenderingContext2D, w: number, h: number, guide: GuideKind, rowLabels: boolean, shape?: [number, number][]) {
-  ctx.fillStyle = '#FFFEFA'
-  ctx.fillRect(0, 0, w, h)
+  ctx.clearRect(0, 0, w, h)
   if (guide === 'lines') {
     const rows = Math.ceil((h - ROW_TOP) / ROW_H)
     ctx.lineCap = 'butt'
     for (let i = 0; i < rows; i++) {
       const y0 = ROW_TOP + i * ROW_H
       ctx.setLineDash([]); ctx.strokeStyle = '#EFE6D3'; ctx.lineWidth = 2
-      line(ctx, 0, y0 + 18, w, y0 + 18)
+      line(ctx, 0, y0 + 24, w, y0 + 24)
       ctx.setLineDash([10, 8]); ctx.strokeStyle = '#CDBF9F'; ctx.lineWidth = 2.5
-      line(ctx, 0, y0 + 48, w, y0 + 48)
+      line(ctx, 0, y0 + 64, w, y0 + 64)
       ctx.setLineDash([]); ctx.strokeStyle = '#8E7F66'; ctx.lineWidth = 3.5
-      line(ctx, 0, y0 + 78, w, y0 + 78)
+      line(ctx, 0, y0 + 104, w, y0 + 104)
       if (rowLabels) {
         ctx.fillStyle = '#A79BB8'
         ctx.font = "700 26px 'Comic Neue', 'Comic Sans MS', cursive"
-        ctx.fillText(String(i + 1), 14, y0 + 67)
+        ctx.fillText(String(i + 1), 14, y0 + 83)
       }
     }
   } else {
@@ -162,13 +181,14 @@ function drawTail(ctx: CanvasRenderingContext2D, s: Stroke) {
 }
 
 export const WritingCanvas = forwardRef<CanvasHandle, Props>(function WritingCanvas(
-  { guide, rowLabels = false, shape, penColor, penWidth, disabled = false, allowAnyPointer = false, onToast, onInkChange, onTrace },
+  { guide, rowLabels = false, shape, penColor, penWidth, disabled = false, allowAnyPointer = false, onToast, onInkChange, onTrace, onWarn },
   ref,
 ) {
   const wrap = useRef<HTMLDivElement>(null)
   const cvs = useRef<HTMLCanvasElement>(null)
   const strokes = useRef<Stroke[]>([])
-  const cur = useRef<{ stroke: Stroke; id: number } | null>(null)
+  const cur = useRef<{ stroke: Stroke; id: number; row?: number } | null>(null)
+  const warned = useRef(false)
   const dims = useRef({ w: 0, h: 0 })
   const lastPen = useRef(0)
   const lastTrace = useRef('')
@@ -218,10 +238,12 @@ export const WritingCanvas = forwardRef<CanvasHandle, Props>(function WritingCan
   const report = (off: boolean, side: '' | 'in' | 'out') => {
     if (!tracing || !onTrace) return
     const cov = samples.current.length ? Math.round((tr.current.cov.size / samples.current.length) * 100) : 0
-    const key = `${cov}|${off}|${side}`
+    const tot = tr.current.on + tr.current.off
+    const offPct = tot ? Math.round((tr.current.off / tot) * 100) : 0
+    const key = `${cov}|${off}|${side}|${offPct}`
     if (key === lastTrace.current) return
     lastTrace.current = key
-    onTrace({ cov, off, side })
+    onTrace({ cov, off, side, offPct })
   }
 
   const recompute = () => {
@@ -330,6 +352,23 @@ export const WritingCanvas = forwardRef<CanvasHandle, Props>(function WritingCan
       const p = toPt(ev)
       const last = pts[pts.length - 1]
       if (Math.hypot(p.x - last.x, p.y - last.y) < 0.4 && p.t - last.t < 50) continue
+      if (!tracing) {
+        let outside = false
+        if (guide === 'warmup') {
+          const m = mapTo(dims.current.w, dims.current.h)
+          const gx = (p.x - m.ox) / m.s, gy = (p.y - m.oy) / m.s
+          let best = 1e9
+          for (const q of warmGuide()) { const d = (q[0] - gx) ** 2 + (q[1] - gy) ** 2; if (d < best) best = d }
+          outside = Math.sqrt(best) > 26
+        } else {
+          // lined tasks: stay inside the row where the stroke started
+          const rw = Math.floor((p.y - ROW_TOP) / ROW_H)
+          if (c.row === undefined) c.row = Math.max(0, Math.min(4, rw))
+          outside = rw !== c.row
+        }
+        p.off = outside
+        if (outside !== warned.current) { warned.current = outside; onWarn?.(outside) }
+      }
       pts.push(p)
       drawSeg(ctx(), c.stroke, pts.length - 1)
       if (tracing) report(!!p.off, p.side ?? '')
@@ -341,6 +380,7 @@ export const WritingCanvas = forwardRef<CanvasHandle, Props>(function WritingCan
     if (!c || c.id !== e.pointerId) return
     drawTail(ctx(), c.stroke)
     cur.current = null
+    if (warned.current) { warned.current = false; onWarn?.(false) }
   }
 
   const [, force] = useState(0)

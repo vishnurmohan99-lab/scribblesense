@@ -30,7 +30,8 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
   const [penC, setPenC] = useState(PEN_COLORS[0])
   const [penW, setPenW] = useState(1)
   const [wordIdx, setWordIdx] = useState(0)
-  const [trace, setTrace] = useState<TraceLive>({ cov: 0, off: false, side: '' })
+  const [trace, setTrace] = useState<TraceLive>({ cov: 0, off: false, side: '', offPct: 0 })
+  const [warn, setWarn] = useState(false)
   const [toast, setToast] = useState('')
   const [confirmExit, setConfirmExit] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -90,10 +91,10 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
   return (
     <div className="absolute inset-0">
       <Banner title={title} sub={sub} dots={index} onBack={() => setConfirmExit(true)} />
-      <div className="absolute inset-x-0 top-[182px] text-center text-[22px] leading-[30px]">{prompt}</div>
+      <div className="absolute inset-x-0 top-[182px] text-center text-[22px] font-bold leading-[30px] text-ink">{prompt}</div>
 
-      <div className="absolute inset-x-[23px] top-[218px] flex h-[866px] flex-col gap-2 rounded-[25px] bg-[#EECBF4] px-[14px] pb-[14px] pt-[10px]">
-        <div className="flex min-h-[62px] flex-none items-center gap-[14px]">
+      <div className="absolute inset-x-[23px] top-[218px] flex h-[866px] flex-col gap-2 rounded-[25px]">
+        <div className="flex min-h-[62px] flex-none items-center gap-[14px] rounded-[34px] bg-white/70 px-[10px] py-2 shadow-[0_4px_14px_rgba(123,79,208,.12)]">
           <button onClick={speakPrompt} aria-label="Hear it" className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-pink">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M18.5 6a8.5 8.5 0 0 1 0 12" /></svg>
           </button>
@@ -104,11 +105,13 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
                 <button
                   key={i}
                   onClick={() => { setWordIdx(i); speak(def.words![i]) }}
-                  className="flex h-12 w-12 items-center justify-center rounded-full border-[3px] border-pink text-[22px] font-bold"
+                  className="flex h-12 items-center gap-[6px] rounded-3xl border-[3px] border-pink pl-[10px] pr-3 text-[20px] font-bold"
                   style={{ background: i === wordIdx ? '#E14578' : i < wordIdx ? '#F8C6D8' : '#fff', color: i === wordIdx ? '#fff' : '#494268' }}
-                >{i + 1}</button>
+                >
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M15.5 9a4 4 0 0 1 0 6" /><path d="M18 6.5a8 8 0 0 1 0 11" /></svg>
+                  {i + 1}
+                </button>
               ))}
-              <div className="ml-2 text-[20px]">Word {wordIdx + 1} of 5</div>
             </div>
           )}
           {isT4 && (
@@ -117,6 +120,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
               <div className="flex items-center gap-[10px]">
                 <div className="h-[10px] flex-1 overflow-hidden rounded-[5px] bg-white"><div className="h-full bg-[#3F8F5F]" style={{ width: `${trace.cov}%` }} /></div>
                 <div className="min-w-[90px] text-[16px]">Traced {trace.cov}%</div>
+                <div className="whitespace-nowrap rounded-[14px] px-3 py-[3px] text-[16px] font-bold" style={{ background: trace.offPct > 0 ? '#C9243F' : '#fff', color: trace.offPct > 0 ? '#fff' : '#494268' }}>Outside {trace.offPct}%</div>
               </div>
             </div>
           )}
@@ -130,7 +134,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
           </div>
         </div>
 
-        <div className="flex h-[52px] flex-none items-center gap-[14px] px-[6px]">
+        <div className="flex h-14 flex-none items-center gap-[14px] rounded-[30px] bg-white/70 px-[18px] shadow-[0_4px_14px_rgba(123,79,208,.12)]">
           <div className="text-[18px] text-ink">Colour</div>
           <div className="flex gap-3">
             {PEN_COLORS.map((c) => (
@@ -148,7 +152,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
           </div>
         </div>
 
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-[#FFFEFA]">
+        <div className="relative min-h-0 flex-1 overflow-hidden rounded-[30px] border-[5px] border-pink bg-white/[.55] shadow-[0_10px_30px_rgba(123,79,208,.18)] backdrop-blur-[2px]">
           <WritingCanvas
             ref={canvas}
             guide={guide}
@@ -161,12 +165,19 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
             onToast={say}
             onInkChange={setN}
             onTrace={setTrace}
+            onWarn={setWarn}
           />
           {warm && (
             <div className="pointer-events-none absolute bottom-[18px] left-1/2 flex -translate-x-1/2 items-center gap-[10px] whitespace-nowrap rounded-[30px] bg-white py-2 pl-3 pr-5 text-[19px] text-ink shadow-[0_4px_14px_rgba(73,66,104,.12)]">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-pink"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg></span>
               Warm-up is not scored
             </div>
+          )}
+          {warn && !isT4 && (
+            <>
+              <div className="pointer-events-none absolute inset-0" style={{ boxShadow: 'inset 0 0 0 8px #E0314B, inset 0 0 60px rgba(224,49,75,.28)' }} />
+              <div className="pointer-events-none absolute bottom-[22px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[30px] bg-[#C9243F] px-[26px] py-[10px] text-[24px] font-bold text-white shadow-[0_6px_18px_rgba(0,0,0,.2)]">{warm ? 'Outside the line. Go back to the dots' : 'Outside your line. Go back'}</div>
+            </>
           )}
           {isT4 && (
             <>

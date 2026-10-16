@@ -4,7 +4,7 @@ export interface Box { x: number; y: number; w: number; h: number; c: string; s:
 
 export const RED = '#D6493F'
 export const AMBER = '#D9A441'
-export const ROW_H = 104
+export const ROW_H = 136
 export const ROW_TOP = 6
 
 const med = (a: number[]) => {
@@ -20,8 +20,8 @@ export function highlights(strokes: Stroke[], w: number, h: number): Box[] {
       const xs = s.pts.map((p) => p.x)
       const ys = s.pts.map((p) => p.y)
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
-      const row = Math.max(0, Math.min(6, Math.floor(((y0 + y1) / 2 - ROW_TOP) / ROW_H)))
-      return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0, base: ROW_TOP + row * ROW_H + 78 }
+      const row = Math.max(0, Math.min(4, Math.floor(((y0 + y1) / 2 - ROW_TOP) / ROW_H)))
+      return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0, base: ROW_TOP + row * ROW_H + 104 }
     })
   const big = bs.filter((b) => b.w + b.h > 12)
   const mh = med(big.map((b) => b.h))
