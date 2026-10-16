@@ -82,22 +82,26 @@ function extractJson(text: string): Any | null {
 
 // ---- the provider call: edit this function to switch provider ----
 async function callModel(messages: Any[], apiKey: string, model: string): Promise<string> {
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      'X-Title': 'ScribbleSense',
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.2,
-      max_tokens: 1800,
-      response_format: { type: 'json_object' },
-    }),
-  })
-  if (!res.ok) throw new Error(`Provider error ${res.status}`)
+  const request = (withJsonMode: boolean) =>
+    fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'X-Title': 'ScribbleSense',
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.2,
+        max_tokens: 1800,
+        ...(withJsonMode ? { response_format: { type: 'json_object' } } : {}),
+      }),
+    })
+  let res = await request(true)
+  // some models (notably free ones) reject JSON mode: try again without it
+  if (res.status === 400) res = await request(false)
+  if (!res.ok) throw new Error(`Provider error ${res.status}: ${(await res.text()).slice(0, 200)}`)
   const data = await res.json()
   const content = data?.choices?.[0]?.message?.content
   if (typeof content !== 'string') throw new Error('Empty model reply')
