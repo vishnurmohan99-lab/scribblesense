@@ -3,6 +3,7 @@ import { Banner } from '../components/Banner'
 import { Modal, btnGhost, btnPrimary } from '../components/Modal'
 import { LV, buildCards, overallView } from '../lib/cards'
 import { caption, highlights } from '../lib/highlights'
+import { buildTaskDetails } from '../lib/taskDetails'
 import { downloadPdf } from '../lib/pdf'
 import type { AggregateMetrics } from '../lib/metrics'
 import type { TaskDef } from '../lib/tasks'
@@ -37,6 +38,7 @@ export function ResultsScreen(p: Props) {
   const ov = overallView(p.ai, name)
   const O = LV[ov.l]
 
+  const details = useMemo(() => buildTaskDetails(p.tasks, p.results, p.ai), [p.tasks, p.results, p.ai])
   const thumbs = p.results.map((r) => {
     const t = p.tasks.find((x) => x.id === r.taskId)!
     const boxes = r.taskId === 'tracing' ? [] : highlights(r.strokes, r.width, r.height)
@@ -57,6 +59,10 @@ export function ResultsScreen(p: Props) {
         durationLabel: fmtDur(p.durationSec), overall: { title: ov.title, text: ov.text, l: ov.l },
         cards, agg: p.agg, demo: p.demo, tips: p.ai?.tips ?? [],
         samples: thumbs.map((x) => ({ title: x.t.label, blob: x.r.blob, note: x.aiNote ?? x.cap })),
+        details: details.map((d) => ({
+          title: `Task ${d.n}: ${d.def.label}`, l: d.l, headline: d.headline, asked: d.asked, written: d.written,
+          words: d.words, lines: d.rows.map((x) => `${x.kind}: ${x.text}${x.src === 'pen' ? ' (measured)' : ''}`),
+        })),
       })
       setMsg('')
     } catch { setMsg("Couldn't make the PDF. Please try again.") }
@@ -104,21 +110,61 @@ export function ResultsScreen(p: Props) {
           </div>
         </div>
 
-        <div className="text-[26px] font-bold">Writing samples</div>
-        <div className="grid grid-cols-2 gap-[14px]">
-          {thumbs.map(({ r, t, boxes, cap, aiNote }, ti) => (
-            <div key={r.taskId} style={{ animationDelay: `${0.9 + ti * 0.1}s` }} className="flex animate-fade-up flex-col gap-[6px] rounded-[25px] bg-[#EECBF4] p-3">
-              <div className="relative overflow-hidden rounded-[14px] bg-[#FFFEFA]" style={{ aspectRatio: `${r.width} / ${r.height}` }}>
-                <img src={r.url} alt={`${t.label} sample`} className="absolute inset-0 h-full w-full" />
-                {boxes.map((b, i) => (
-                  <div key={i} className="absolute box-border rounded-lg border-[3px]" style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, borderColor: b.c }} />
-                ))}
+        <div className="text-[26px] font-bold">Task by task</div>
+        <div className="flex flex-col gap-[14px]">
+          {details.map((d, di) => {
+            const L = LV[d.l]
+            const t = thumbs[di]
+            return (
+              <div key={d.r.taskId} className="animate-fade-up rounded-[25px] bg-[#EECBF4] p-3" style={{ animationDelay: `${0.9 + di * 0.12}s` }}>
+                <div className="mb-2 flex items-center gap-3 px-1">
+                  <div className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-pink text-[20px] font-bold text-white">{d.n}</div>
+                  <div className="flex-1">
+                    <div className="text-[21px] font-bold leading-tight">{d.def.label}</div>
+                    <div className="text-[15px] leading-tight text-ink">{d.asked}</div>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-[20px] px-[14px] py-1 text-[17px] font-bold" style={{ background: L.tint, color: L.ink }}><span>{L.sym}</span>{L.rate}</div>
+                </div>
+                <div className="flex gap-3 rounded-[20px] bg-white p-3">
+                  <div className="w-[290px] flex-none">
+                    <div className="relative overflow-hidden rounded-[14px] bg-[#FFFEFA]" style={{ aspectRatio: `${d.r.width} / ${d.r.height}` }}>
+                      <img src={d.r.url} alt={`${d.def.label} sample`} className="absolute inset-0 h-full w-full" />
+                      {t.boxes.map((b, i) => (
+                        <div key={i} className="absolute box-border rounded-lg border-[3px]" style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, borderColor: b.c }} />
+                      ))}
+                    </div>
+                    <div className="mt-1 text-[14px] leading-tight text-ink">{t.cap}</div>
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <div className="text-[17px] font-bold leading-snug">{d.headline}</div>
+                    {d.written && (
+                      <div className="rounded-xl bg-[#FFFEFA] px-3 py-1 text-[16px]"><span className="text-ink">Written: </span><span className="font-hand text-[22px]">“{d.written}”</span></div>
+                    )}
+                    {d.words && (
+                      <div className="flex flex-wrap gap-2">
+                        {d.words.map((w, i) => (
+                          <div key={i} className="rounded-xl px-3 py-1 text-[15px] font-bold" style={{ background: w.correct ? LV.g.tint : LV.r.tint, color: w.correct ? LV.g.ink : LV.r.ink }}>
+                            {w.correct ? '✓' : '✗'} {w.expected}{w.correct ? '' : ` → ${w.written || '(missing)'}`}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-[6px]">
+                      {d.rows.map((x, i) => {
+                        const XL = LV[x.l]
+                        return (
+                          <div key={i} className="flex items-start gap-2 text-[15px] leading-snug">
+                            <span className="mt-[1px] w-4 flex-none text-center" style={{ color: XL.dot }}>{XL.sym}</span>
+                            <span><span className="font-bold capitalize">{x.kind}:</span> {x.text}{x.src === 'pen' && <span className="ml-1 text-[12px] text-ink">(measured)</span>}</span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="text-[18px] font-bold">{t.label}</div>
-              <div className="text-[15px]">{cap}</div>
-              {aiNote && <div className="text-[15px] text-ink">{aiNote}</div>}
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         {p.ai && (

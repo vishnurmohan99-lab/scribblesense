@@ -49,6 +49,22 @@ export interface SkillRating {
   level: Level
   explanation: string
 }
+export interface TaskFinding {
+  /** what was checked, e.g. missing, misshapen, flipped, shaky, alignment, overflow, spelling, structure, accuracy */
+  kind: string
+  level: Level
+  text: string
+}
+export interface TaskReport {
+  level: Level
+  headline: string
+  findings: TaskFinding[]
+  /** copy task: what the AI read the child wrote */
+  written?: string
+  /** dictation task: each word as expected vs as written */
+  words?: { expected: string; written: string; correct: boolean }[]
+}
+
 export interface AiAssessment {
   legibility: SkillRating
   letterFormation: SkillRating
@@ -60,6 +76,8 @@ export interface AiAssessment {
   overall: { level: OverallLevel; summary: string }
   tips: { title: string; detail: string }[]
   sampleNotes?: Record<string, string>
+  /** per-task detail keyed by task id: letters, copy, dictation, tracing */
+  taskReports?: Record<string, TaskReport>
 }
 
 export interface ChildInfo {
@@ -67,6 +85,24 @@ export interface ChildInfo {
   age: number
   hand: 'left' | 'right'
   consent: boolean
+}
+
+/** Measured from the stroke data (no AI). */
+export interface TaskStats {
+  glyphs: number
+  /** % of pen points that left their writing row (lined tasks) or the line (tracing) */
+  offLinePct: number
+  /** typical distance of letters from the baseline, in px */
+  baselineDriftPx: number | null
+  /** spread of letter heights, % */
+  sizeVariationPct: number | null
+  /** unevenness of gaps between letters, % */
+  spacingVariationPct: number | null
+  /** 0-100 smoothness */
+  steadiness: number
+  shakiness: 'steady' | 'slightly shaky' | 'shaky'
+  /** writing ran right to the edge of the page */
+  reachedEdge: boolean
 }
 
 export interface TraceResult {
@@ -86,4 +122,5 @@ export interface TaskResult {
   width: number
   height: number
   trace?: TraceResult
+  stats: TaskStats
 }

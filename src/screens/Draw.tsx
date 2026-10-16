@@ -4,6 +4,7 @@ import { Toast } from '../components/Toast'
 import { Modal, btnGhost, btnPrimary } from '../components/Modal'
 import { WritingCanvas, type CanvasHandle, type GuideKind, type TraceLive } from '../components/WritingCanvas'
 import { computeMetrics } from '../lib/metrics'
+import { computeTaskStats } from '../lib/taskStats'
 import { onSpeaking, speak, stopSpeaking } from '../lib/speech'
 import type { TaskDef } from '../lib/tasks'
 import type { TaskResult } from '../types'
@@ -82,9 +83,11 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
     const { w, h } = canvas.current.getSize()
     const metrics = computeMetrics(strokes, def.countsLetters)
     const blob = await canvas.current.toPng()
+    const trace = isT4 ? canvas.current.getTrace() : undefined
+    const stats = computeTaskStats(strokes, w, metrics, !isT4, trace ? 100 - Math.round(trace.acc) : undefined)
     onComplete({
       taskId: def.id, blob, url: URL.createObjectURL(blob), metrics, strokes, width: w, height: h,
-      trace: isT4 ? canvas.current.getTrace() : undefined,
+      trace, stats,
     })
   }
 

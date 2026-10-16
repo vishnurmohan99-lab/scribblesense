@@ -37,7 +37,7 @@ export async function analyse(
       label: def.label,
       instruction: def.aiInstruction,
       image: await blobToBase64(r.blob),
-      metrics: { ...r.metrics, ...(r.trace ? { traceOnLinePct: Math.round(r.trace.acc), traceCoveredPct: Math.round(r.trace.cov) } : {}) },
+      metrics: { ...r.metrics, measured: r.stats, ...(r.trace ? { traceOnLinePct: Math.round(r.trace.acc), traceCoveredPct: Math.round(r.trace.cov) } : {}) },
     })
   }
   const body = { age: child.age, hand: child.hand, tasks, aggregate: agg }

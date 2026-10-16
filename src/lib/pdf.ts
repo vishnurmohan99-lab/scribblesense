@@ -14,6 +14,7 @@ export interface PdfInput {
   tips: { title: string; detail: string }[]
   agg: AggregateMetrics
   samples: PdfSample[]
+  details: { title: string; l: Lv; headline: string; asked: string; written?: string; words?: { expected: string; written: string; correct: boolean }[]; lines: string[] }[]
   demo: boolean
 }
 
@@ -94,6 +95,22 @@ export async function downloadPdf(inp: PdfInput) {
   ]
   for (const [k, v] of rows) para(`${k}: ${v}`, 10, [73, 66, 104], false, 2)
   y += 3
+
+  // task by task
+  para('Task by task', 14, [73, 66, 104], true)
+  for (const d of inp.details) {
+    ensure(18)
+    doc.setFillColor(...RGB[d.l]); doc.circle(M + 2, y + 2.5, 1.8, 'F')
+    para(`${d.title} (${LV[d.l].rate})`, 11, [73, 66, 104], true, 7)
+    y -= 1
+    para(d.asked, 9, [106, 99, 132], false, 7)
+    para(d.headline, 10, [73, 66, 104], true, 7)
+    if (d.written) para(`Written: "${d.written}"`, 10, [73, 66, 104], false, 7)
+    if (d.words) para(d.words.map((w) => (w.correct ? `${w.expected} (correct)` : `${w.expected} -> ${w.written || 'missing'}`)).join('   '), 10, [73, 66, 104], false, 7)
+    for (const ln of d.lines) para(`- ${ln}`, 9.5, [73, 66, 104], false, 9)
+    y += 2
+  }
+  y += 2
 
   // tips
   para('Practice ideas', 14, [73, 66, 104], true)

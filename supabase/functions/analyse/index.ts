@@ -32,9 +32,21 @@ Reply with STRICT JSON ONLY, no markdown, no commentary, exactly this shape:
  "spelling": {"level": "...", "explanation": "... (judge the dictation and copy samples)"},
  "overall": {"level": "Typical|Some areas to watch|Recommend specialist review", "summary": "2-3 friendly sentences"},
  "tips": [{"title": "short", "detail": "one practical practice idea"}],
- "sampleNotes": {"<taskId>": "very short note (max 8 words) for each task"}
+ "sampleNotes": {"<taskId>": "very short note (max 8 words) for each task"},
+ "taskReports": {
+   "letters": {"level": "good|watch|concern", "headline": "one sentence", "findings": [{"kind": "missing|misshapen|flipped|shaky|alignment|size|spacing", "level": "good|watch|concern", "text": "short, name the actual letters"}]},
+   "copy": {"level": "...", "headline": "...", "written": "what the child wrote, as you read it", "findings": [{"kind": "spelling|flipped|overflow|alignment|spacing|size|shaky", "level": "...", "text": "..."}]},
+   "dictation": {"level": "...", "headline": "...", "words": [{"expected": "word", "written": "what you read", "correct": true}], "findings": [{"kind": "spelling|alignment|structure|flipped|spacing|shaky", "level": "...", "text": "..."}]},
+   "tracing": {"level": "...", "headline": "...", "findings": [{"kind": "accuracy|corners|closure|overshoot|shaky", "level": "...", "text": "..."}]}
+ }
 }
-"tips" must contain 2 or 3 items. The tracing sample mainly informs "stayingOnLine" and "letterFormation" (pencil control).`
+"tips" must contain 2 or 3 items. The tracing sample mainly informs "stayingOnLine" and "letterFormation" (pencil control).
+For "taskReports" look closely at EACH image and be specific; always name the real letters or words. Give one finding for every check listed for that task (level "good" with a short text when nothing is wrong), at most 7 findings per task:
+- letters: compare against the expected letters in the task text. List missing letters, misshapen or open letters (e.g. a, g, e), flipped or mirrored letters (b/d, p/q, s, z, n), shaky or wobbly lines, whether letters sit on the line, and uneven sizes or spacing.
+- copy: read the sentence the child wrote into "written" and compare it with the sentence to copy. Report wrong, missing or extra words and letters, flipped letters, whether the writing ran past the end of the line or off the page (overflow), baseline alignment, spacing between words, and shakiness.
+- dictation: the words were dictated in the order given in the task text, one per numbered row. For each expected word give what you read in "written" and whether it is correct. Also report alignment to the rows, letter structure and flipped letters. If a word is missing, use an empty string for "written".
+- tracing: say how accurately the child followed the shape for their age, whether corners were rounded or overshot, whether the shape was closed, and shakiness. Use traceOnLinePct and traceCoveredPct.
+The "measured" field in each task's metrics comes from software on the pen data (offLinePct = % of pen points that left the writing row or line; baselineDriftPx; sizeVariationPct; spacingVariationPct; shakiness); use it together with what you see.`
 
 // ---- validation (keep in sync with src/lib/validate.ts) ----
 // deno-lint-ignore no-explicit-any
@@ -64,6 +76,8 @@ function validate(raw: Any): Any | null {
     .slice(0, 3)
   if (tips.length < 2) return null
   out.tips = tips
+  const reports = cleanReports(raw.taskReports)
+  if (reports) out.taskReports = reports
   if (isObj(raw.sampleNotes)) {
     out.sampleNotes = {}
     for (const [k, v] of Object.entries(raw.sampleNotes)) {
@@ -72,6 +86,35 @@ function validate(raw: Any): Any | null {
     }
   }
   return out
+}
+
+const TASK_IDS = ['letters', 'copy', 'dictation', 'tracing']
+
+// Per-task findings are optional: anything malformed is dropped rather than failing the whole result.
+function cleanReports(raw: Any): Any | null {
+  if (!isObj(raw)) return null
+  const out: Any = {}
+  for (const id of TASK_IDS) {
+    const r = raw[id]
+    if (!isObj(r) || !LEVELS.includes(r.level)) continue
+    const headline = str(r.headline, 200)
+    if (!headline) continue
+    const findings = (Array.isArray(r.findings) ? r.findings : [])
+      .map((f: Any) => (isObj(f) && LEVELS.includes(f.level) ? { kind: str(f.kind, 24), level: f.level, text: str(f.text, 160) } : null))
+      .filter((f: Any) => f && f.kind && f.text)
+      .slice(0, 8)
+    const rep: Any = { level: r.level, headline, findings }
+    const written = str(r.written, 120)
+    if (written) rep.written = written
+    if (Array.isArray(r.words)) {
+      rep.words = r.words
+        .map((w: Any) => (isObj(w) ? { expected: str(w.expected, 24), written: typeof w.written === 'string' ? w.written.trim().slice(0, 24) : '', correct: w.correct === true } : null))
+        .filter((w: Any) => w && w.expected)
+        .slice(0, 8)
+    }
+    out[id] = rep
+  }
+  return Object.keys(out).length ? out : null
 }
 
 function extractJson(text: string): Any | null {

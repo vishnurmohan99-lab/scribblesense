@@ -134,7 +134,7 @@ export default function App() {
           if (!outcome) return
           const r = await saveAssessment({
             child, childId, durationSec, model: outcome.model, ai: outcome.result, aggregate: agg,
-            tasks: results.map((x) => ({ taskId: x.taskId, blob: x.blob, metrics: x.metrics, trace: x.trace })),
+            tasks: results.map((x) => ({ taskId: x.taskId, blob: x.blob, metrics: x.metrics, trace: x.trace, stats: x.stats })),
           })
           setChildId(r.childId); setSaved(true)
         }}

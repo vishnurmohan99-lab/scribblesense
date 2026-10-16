@@ -30,7 +30,7 @@ export interface SaveInput {
   model: string
   ai: AiAssessment
   aggregate: AggregateMetrics
-  tasks: { taskId: string; blob: Blob; metrics: Metrics; trace?: { acc: number; cov: number } }[]
+  tasks: { taskId: string; blob: Blob; metrics: Metrics; trace?: { acc: number; cov: number }; stats?: unknown }[]
 }
 
 export async function saveAssessment(input: SaveInput): Promise<{ childId: string; assessmentId: string }> {
@@ -71,7 +71,7 @@ export async function saveAssessment(input: SaveInput): Promise<{ childId: strin
       const { error } = await sb.storage.from(BUCKET).upload(path, t.blob, { contentType: 'image/png' })
       if (error) throw error
       uploaded.push(path)
-      rows.push({ assessment_id: assessmentId, task_id: t.taskId, image_path: path, metrics: { ...t.metrics, ...(t.trace ? { trace: t.trace } : {}) } })
+      rows.push({ assessment_id: assessmentId, task_id: t.taskId, image_path: path, metrics: { ...t.metrics, ...(t.trace ? { trace: t.trace } : {}), ...(t.stats ? { measured: t.stats } : {}) } })
     }
     const { error: sErr } = await sb.from('task_samples').insert(rows)
     if (sErr) throw sErr

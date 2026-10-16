@@ -40,5 +40,36 @@ export function validateAssessment(raw: unknown): AiAssessment | null {
     }
     out.sampleNotes = notes
   }
+  const reports = cleanReports(raw.taskReports)
+  if (reports) out.taskReports = reports
   return out as unknown as AiAssessment
+}
+
+const TASK_IDS = ['letters', 'copy', 'dictation', 'tracing']
+
+/** Per-task findings are optional: anything malformed is dropped rather than failing the whole result. */
+function cleanReports(raw: unknown): Record<string, unknown> | null {
+  if (!isObj(raw)) return null
+  const out: Record<string, unknown> = {}
+  for (const id of TASK_IDS) {
+    const r = raw[id]
+    if (!isObj(r) || !LEVELS.includes(r.level as Level)) continue
+    const headline = str(r.headline, 200)
+    if (!headline) continue
+    const findings = (Array.isArray(r.findings) ? r.findings : [])
+      .map((f) => (isObj(f) && LEVELS.includes(f.level as Level) ? { kind: str(f.kind, 24), level: f.level, text: str(f.text, 160) } : null))
+      .filter((f): f is { kind: string; level: Level; text: string } => !!f && !!f.kind && !!f.text)
+      .slice(0, 8)
+    const rep: Record<string, unknown> = { level: r.level, headline, findings }
+    const written = str(r.written, 120)
+    if (written) rep.written = written
+    if (Array.isArray(r.words)) {
+      rep.words = r.words
+        .map((w) => (isObj(w) ? { expected: str(w.expected, 24), written: typeof w.written === 'string' ? w.written.trim().slice(0, 24) : '', correct: w.correct === true } : null))
+        .filter((w): w is { expected: string; written: string; correct: boolean } => !!w && !!w.expected)
+        .slice(0, 8)
+    }
+    out[id] = rep
+  }
+  return Object.keys(out).length ? out : null
 }

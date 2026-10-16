@@ -19,6 +19,56 @@ export const DEMO_RESULT: AiAssessment = {
     { title: 'Slow and steady strokes', detail: 'Trace letters with a finger first, then a pencil. Praise neat letters rather than speed.' },
     { title: 'Share with school', detail: 'Share this report with the class teacher and ask about a follow-up check in about 3 months.' },
   ],
+  taskReports: {
+    letters: {
+      level: 'watch',
+      headline: 'Most letters are there, but a few are missing or turned round.',
+      findings: [
+        { kind: 'missing', level: 'watch', text: 'Missing letters: q and x.' },
+        { kind: 'misshapen', level: 'watch', text: 'a and g are left open at the top.' },
+        { kind: 'flipped', level: 'concern', text: 'b and d look swapped in two places.' },
+        { kind: 'shaky', level: 'good', text: 'Lines are smooth with little wobble.' },
+        { kind: 'alignment', level: 'watch', text: 'Letters on the second row drift above the line.' },
+      ],
+    },
+    copy: {
+      level: 'watch',
+      headline: 'The sentence is nearly right, but the last word runs off the line.',
+      written: 'The cat sat on a mt',
+      findings: [
+        { kind: 'spelling', level: 'watch', text: '"mat" was written as "mt" (the a is missing).' },
+        { kind: 'overflow', level: 'watch', text: 'The last word runs past the end of the line.' },
+        { kind: 'alignment', level: 'good', text: 'Words sit on the baseline.' },
+        { kind: 'spacing', level: 'good', text: 'Gaps between words are even.' },
+      ],
+    },
+    dictation: {
+      level: 'good',
+      headline: 'Four of five words are correct and neatly placed.',
+      words: [
+        { expected: 'fish', written: 'fish', correct: true },
+        { expected: 'tree', written: 'tree', correct: true },
+        { expected: 'book', written: 'dook', correct: false },
+        { expected: 'rain', written: 'rain', correct: true },
+        { expected: 'star', written: 'star', correct: true },
+      ],
+      findings: [
+        { kind: 'spelling', level: 'watch', text: '"book" was written as "dook" (b and d swapped).' },
+        { kind: 'alignment', level: 'good', text: 'Each word sits on its own numbered line.' },
+        { kind: 'structure', level: 'good', text: 'Letters are well formed and joined sensibly.' },
+      ],
+    },
+    tracing: {
+      level: 'watch',
+      headline: 'The shape is mostly followed, with some rounded corners.',
+      findings: [
+        { kind: 'accuracy', level: 'good', text: 'Stayed close to the line for most of the shape.' },
+        { kind: 'corners', level: 'watch', text: 'The sharp points were rounded off.' },
+        { kind: 'closure', level: 'good', text: 'The shape was closed at the start point.' },
+        { kind: 'shaky', level: 'good', text: 'Pencil control was steady.' },
+      ],
+    },
+  },
   sampleNotes: {
     letters: 'd and b look swapped; a left open',
     copy: 'Line drifts below the baseline',
