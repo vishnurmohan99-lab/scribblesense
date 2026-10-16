@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 import { blobToBase64 } from './image'
 import { validateAssessment } from './validate'
 import { DEMO_RESULT } from './demo'
-import { TASKS } from './tasks'
+import type { TaskDef } from './tasks'
 import type { AggregateMetrics } from './metrics'
 import type { AiAssessment, ChildInfo, TaskResult } from '../types'
 
@@ -19,6 +19,7 @@ export const FRIENDLY_ERROR =
  */
 export async function analyse(
   child: ChildInfo,
+  tasksDef: TaskDef[],
   results: TaskResult[],
   agg: AggregateMetrics,
   demo: boolean,
@@ -30,14 +31,13 @@ export async function analyse(
 
   const tasks = []
   for (const r of results) {
-    const def = TASKS.find((t) => t.id === r.taskId)!
+    const def = tasksDef.find((t) => t.id === r.taskId)!
     tasks.push({
       taskId: r.taskId,
       label: def.label,
       instruction: def.aiInstruction,
-      skipped: r.skipped,
-      image: r.blob && !r.skipped ? await blobToBase64(r.blob) : null,
-      metrics: r.metrics,
+      image: await blobToBase64(r.blob),
+      metrics: { ...r.metrics, ...(r.trace ? { traceOnLinePct: Math.round(r.trace.acc), traceCoveredPct: Math.round(r.trace.cov) } : {}) },
     })
   }
   const body = { age: child.age, hand: child.hand, tasks, aggregate: agg }

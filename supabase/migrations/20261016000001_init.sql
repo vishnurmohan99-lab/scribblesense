@@ -27,8 +27,7 @@ create table public.task_samples (
   owner_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   assessment_id uuid not null references public.assessments (id) on delete cascade,
   task_id text not null,
-  skipped boolean not null default false,
-  image_path text,           -- path inside the private 'task-images' bucket
+  image_path text not null,  -- path inside the private 'task-images' bucket
   metrics jsonb,
   created_at timestamptz not null default now()
 );

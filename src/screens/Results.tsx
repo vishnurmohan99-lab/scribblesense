@@ -1,14 +1,17 @@
-import { useState } from 'react'
-import { LEVEL_STYLE, OVERALL_STYLE, SKILLS } from '../lib/skills'
-import { TASKS } from '../lib/tasks'
+import { useMemo, useState } from 'react'
+import { Banner } from '../components/Banner'
+import { Modal, btnGhost, btnPrimary } from '../components/Modal'
+import { LV, buildCards, overallView } from '../lib/cards'
+import { caption, highlights } from '../lib/highlights'
 import { downloadPdf } from '../lib/pdf'
-import { Modal, btnGhost, btnOutline, btnPrimary } from '../components/Modal'
 import type { AggregateMetrics } from '../lib/metrics'
-import type { AiAssessment, ChildInfo, OverallLevel, TaskResult } from '../types'
+import type { TaskDef } from '../lib/tasks'
+import type { AiAssessment, ChildInfo, TaskResult } from '../types'
 
 interface Props {
   child: ChildInfo
-  ai: AiAssessment
+  ai: AiAssessment | null
+  tasks: TaskDef[]
   results: TaskResult[]
   agg: AggregateMetrics
   durationSec: number
@@ -20,162 +23,147 @@ interface Props {
   onRetake: () => void
 }
 
-const ORDER: OverallLevel[] = ['Typical', 'Some areas to watch', 'Recommend specialist review']
 const fmtDur = (s: number) => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`
 
 export function ResultsScreen(p: Props) {
-  const [page, setPage] = useState<1 | 2>(1)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
-  const [confirmDel, setConfirmDel] = useState(false)
-  const [confirmRetake, setConfirmRetake] = useState(false)
-  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-  const o = OVERALL_STYLE[p.ai.overall.level]
-  const samples = p.results.filter((r) => r.url && !r.skipped)
+  const [confirm, setConfirm] = useState<'delete' | 'retake' | 'leave' | null>(null)
+  const name = p.child.firstName.trim() || 'your child'
+  const tracingTask = p.tasks.find((t) => t.key === 't4')!
+  const tracing = p.results.find((r) => r.taskId === 'tracing')?.trace
+
+  const cards = useMemo(() => buildCards(p.ai, p.agg, tracing, tracingTask.shape ?? 'shape'), [p.ai, p.agg, tracing, tracingTask.shape])
+  const ov = overallView(p.ai, name)
+  const O = LV[ov.l]
+
+  const thumbs = p.results.map((r) => {
+    const t = p.tasks.find((x) => x.id === r.taskId)!
+    const boxes = r.taskId === 'tracing' ? [] : highlights(r.strokes, r.width, r.height)
+    const aiNote = p.ai?.sampleNotes?.[r.taskId]
+    return { r, t, boxes, cap: caption(r.taskId, boxes, r.trace, t.shape), aiNote }
+  })
 
   async function save() {
     setSaving(true); setMsg('')
-    try { await p.onSave(); setMsg('Saved to your account.') } catch { setMsg("Couldn't save. Please try again.") }
+    try { await p.onSave(); setMsg('Report saved') } catch { setMsg("Couldn't save. Please try again.") }
     setSaving(false)
   }
   async function pdf() {
     try {
+      setMsg('Making the PDF…')
       await downloadPdf({
-        child: p.child, dateLabel: date, durationLabel: fmtDur(p.durationSec), ai: p.ai, agg: p.agg, demo: p.demo,
-        samples: samples.map((r) => ({
-          title: TASKS.find((t) => t.id === r.taskId)!.label, blob: r.blob!, note: p.ai.sampleNotes?.[r.taskId],
-        })),
+        child: p.child, dateLabel: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        durationLabel: fmtDur(p.durationSec), overall: { title: ov.title, text: ov.text, l: ov.l },
+        cards, agg: p.agg, demo: p.demo, tips: p.ai?.tips ?? [],
+        samples: thumbs.map((x) => ({ title: x.t.label, blob: x.r.blob, note: x.aiNote ?? x.cap })),
       })
+      setMsg('')
     } catch { setMsg("Couldn't make the PDF. Please try again.") }
   }
 
-  const a = p.agg
-  const chips = [
-    ['Writing time', `${Math.round(a.writingTimeSec)} s`],
-    ['Letters/min (est.)', a.lettersPerMinute != null ? String(a.lettersPerMinute) : 'n/a'],
-    ['Pauses ≥2 s', `${a.pauseCount} (${a.longPauseCount} over 5 s)`],
-    ['Pressure', a.pressureSupported ? `${Math.round(a.avgPressure * 100)}% ±${Math.round(a.pressureVariation * 100)}` : 'not reported'],
-    ['Steadiness', `${a.steadiness}/100`],
-  ]
+  const srcLabel = (s: 'ai' | 'pen') => (s === 'pen' ? 'Measured from pen data' : p.demo ? 'Example (demo mode)' : 'AI review of the images')
 
   return (
-    <div className="absolute inset-0 flex flex-col gap-[14px] px-10 pb-[22px] pt-[24px]">
-      <div className="flex items-center justify-between">
-        <div className="flex flex-col gap-1">
-          <div className="text-[30px] font-semibold">Results for {p.child.firstName}</div>
-          <div className="text-[17px] text-muted">Age {p.child.age} · {p.child.hand}-handed · {date} · {fmtDur(p.durationSec)}</div>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex rounded-full border-[3px] border-line bg-white p-1 text-[18px] font-semibold">
-            {([1, 2] as const).map((n) => (
-              <button key={n} onClick={() => setPage(n)} className={`rounded-full px-5 py-1 ${page === n ? 'bg-pink text-white' : 'text-ink'}`}>{n === 1 ? 'Summary' : 'Samples & tips'}</button>
-            ))}
+    <div className="absolute inset-0">
+      <Banner title={`Results for ${name}`} sub={`Age ${p.child.age} · ${p.child.hand}-handed · Grown-ups only`} onBack={() => setConfirm('leave')} />
+      <div className="absolute inset-x-0 bottom-0 top-[184px] flex flex-col gap-4 overflow-y-auto px-7 pb-10 pt-[6px]">
+        {p.demo && (
+          <div className="rounded-2xl border-[3px] border-concern bg-concern-tint px-4 py-2 text-[18px] font-bold text-concern-ink">
+            Demo mode: the AI parts are example results, not based on {name}'s writing.
           </div>
-          <div className="rounded-full border-[3px] border-line bg-white px-5 py-2 text-[18px] font-medium">Grown-ups only</div>
+        )}
+        <div className="flex items-center gap-[26px] rounded-[25px] border-[3px] px-7 py-5" style={{ background: O.tint, borderColor: O.dot }}>
+          <div className="flex h-[70px] w-[70px] flex-none items-center justify-center rounded-full text-[38px] font-bold text-[#201a10]" style={{ background: O.dot }}>{O.sym}</div>
+          <div className="flex flex-1 flex-col gap-[6px]">
+            <div className="text-[38px] font-bold leading-[1.1]" style={{ color: O.ink }}>{ov.title}</div>
+            <div className="text-[20px] leading-[1.4]">{ov.text}</div>
+          </div>
         </div>
-      </div>
 
-      {p.demo && (
-        <div className="-mt-2 rounded-xl border-[3px] border-concern bg-concern-tint px-4 py-1 text-[16px] font-semibold text-concern-ink">
-          Demo mode: example results, not based on {p.child.firstName}'s writing.
+        <div className="grid grid-cols-2 gap-[14px]">
+          {cards.map((k) => {
+            const L = LV[k.l]
+            return (
+              <div key={k.title} className="flex flex-col gap-[9px] rounded-[25px] border-[3px] border-t-[8px] border-[#EECBF4] bg-white px-[18px] py-4" style={{ borderTopColor: L.dot }}>
+                <div className="flex items-center gap-[10px]">
+                  <div className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-full font-bold" style={{ background: L.tint, color: L.ink, fontSize: k.gs }}>{k.glyph}</div>
+                  <div className="text-[18px] font-bold leading-[1.2]">{k.title}</div>
+                </div>
+                <div className="flex items-center gap-2 self-start rounded-[20px] px-[14px] py-1 text-[17px] font-bold" style={{ background: L.tint, color: L.ink }}><span>{L.sym}</span>{L.rate}</div>
+                <div className="text-[17px] leading-[1.4]">{k.line}</div>
+                <div className="text-[14px] text-ink">{srcLabel(k.src)}</div>
+              </div>
+            )
+          })}
+          <div className="col-span-2 flex flex-col justify-center gap-[10px] rounded-[25px] bg-[#EECBF4] px-[18px] py-4 text-[17px]">
+            <div className="text-[19px] font-bold">How to read</div>
+            <div className="flex gap-[10px]"><span style={{ color: LV.g.dot }}>●</span>On track</div>
+            <div className="flex gap-[10px]"><span style={{ color: LV.a.dot }}>▲</span>Watch</div>
+            <div className="flex gap-[10px]"><span style={{ color: LV.r.dot }}>■</span>Review</div>
+          </div>
         </div>
-      )}
 
-      {page === 1 ? (
-        <>
-          <div className={`flex items-center gap-7 rounded-[30px] border-[3px] px-6 py-3 ${o.box}`}>
-            <div className={`flex h-[60px] w-[60px] flex-none items-center justify-center rounded-full text-[32px] font-bold ${o.mark}`}>{p.ai.overall.level === 'Typical' ? '✓' : '!'}</div>
-            <div className="flex flex-1 flex-col gap-[6px]">
-              <div className={`text-[34px] font-bold leading-[1.1] ${o.title}`}>{p.ai.overall.level}</div>
-              <div className="text-[17px] leading-[1.3]">{p.ai.overall.summary}</div>
+        <div className="text-[26px] font-bold">Writing samples</div>
+        <div className="grid grid-cols-2 gap-[14px]">
+          {thumbs.map(({ r, t, boxes, cap, aiNote }) => (
+            <div key={r.taskId} className="flex flex-col gap-[6px] rounded-[25px] bg-[#EECBF4] p-3">
+              <div className="relative overflow-hidden rounded-[14px] bg-[#FFFEFA]" style={{ aspectRatio: `${r.width} / ${r.height}` }}>
+                <img src={r.url} alt={`${t.label} sample`} className="absolute inset-0 h-full w-full" />
+                {boxes.map((b, i) => (
+                  <div key={i} className="absolute box-border rounded-lg border-[3px]" style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, borderColor: b.c }} />
+                ))}
+              </div>
+              <div className="text-[18px] font-bold">{t.label}</div>
+              <div className="text-[15px]">{cap}</div>
+              {aiNote && <div className="text-[15px] text-ink">{aiNote}</div>}
             </div>
-            <div className="flex flex-none flex-col gap-2 text-[16px] font-medium">
-              {ORDER.map((l) => (
-                <div key={l} className={`rounded-[20px] px-[14px] py-[6px] ${l === p.ai.overall.level ? OVERALL_STYLE[l].pill + ' font-semibold' : 'bg-white text-muted'}`}>{l}</div>
+          ))}
+        </div>
+
+        {p.ai && (
+          <>
+            <div className="text-[26px] font-bold">Practice ideas</div>
+            <div className="grid grid-cols-1 gap-[14px]">
+              {p.ai.tips.map((t, i) => (
+                <div key={i} className="flex gap-[14px] rounded-[25px] border-[3px] border-[#EECBF4] bg-white px-5 py-4">
+                  <div className="flex h-[42px] w-[42px] flex-none items-center justify-center rounded-full bg-pink text-[22px] font-bold text-white">{i + 1}</div>
+                  <div className="flex flex-col gap-[6px]"><div className="text-[19px] font-bold">{t.title}</div><div className="text-[17px] leading-[1.4]">{t.detail}</div></div>
+                </div>
               ))}
             </div>
-          </div>
+          </>
+        )}
 
-          <div className="flex gap-2 text-[16px]">
-            {chips.map(([k, v]) => (
-              <div key={k} className="flex flex-1 items-baseline justify-between gap-2 rounded-2xl bg-cream px-3 py-1 text-[14px]"><span className="text-muted">{k}</span><span className="text-[16px] font-semibold">{v}</span></div>
-            ))}
-          </div>
-
-          <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-2 gap-3 overflow-hidden">
-            {SKILLS.map((s) => {
-              const r = p.ai[s.key]
-              const L = LEVEL_STYLE[r.level]
-              return (
-                <div key={s.key} className={`flex flex-col gap-2 overflow-hidden rounded-[22px] border-[3px] border-t-[8px] border-line bg-white px-4 py-3 ${L.bar}`}>
-                  <div className="flex items-center gap-3">
-                    <div className={`flex h-10 w-10 flex-none items-center justify-center rounded-full font-bold ${L.tint} ${L.ink}`} style={{ fontSize: s.gs }}>{s.glyph}</div>
-                    <div className="text-[17px] font-semibold leading-tight">{s.title}</div>
-                  </div>
-                  <div className={`flex items-center gap-2 self-start rounded-[20px] px-3 py-[2px] text-[15px] font-semibold ${L.tint} ${L.ink}`}><span>{L.sym}</span>{L.word}</div>
-                  <div className="text-[15px] leading-[1.3]">{r.explanation}</div>
-                </div>
-              )
-            })}
-            <div className="flex flex-col justify-center gap-2 rounded-[22px] bg-cream px-4 py-3 text-[16px]">
-              <div className="text-[19px] font-semibold">How to read</div>
-              <div className="flex items-center gap-[10px]"><span className="text-[20px] text-good">●</span>On track</div>
-              <div className="flex items-center gap-[10px]"><span className="text-[20px] text-watch">▲</span>Watch</div>
-              <div className="flex items-center gap-[10px]"><span className="text-[20px] text-concern">■</span>Review</div>
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="text-[28px] font-semibold">Writing samples</div>
-          <div className="grid grid-cols-4 gap-4">
-            {samples.map((r) => {
-              const t = TASKS.find((x) => x.id === r.taskId)!
-              return (
-                <div key={r.taskId} className="flex flex-col gap-2 rounded-[24px] border-[3px] border-line bg-white p-[14px]">
-                  <div className="h-[150px] overflow-hidden rounded-[14px] bg-white">
-                    <img src={r.url!} alt={`${t.label} sample`} className="h-full w-full object-contain" />
-                  </div>
-                  <div className="text-[17px] font-semibold leading-none">{t.label}</div>
-                  <div className="min-h-[40px] text-[15px] leading-tight text-muted">{p.ai.sampleNotes?.[r.taskId] ?? ''}</div>
-                </div>
-              )
-            })}
-          </div>
-          <div className="text-[28px] font-semibold">Practice ideas</div>
-          <div className="grid min-h-0 flex-1 grid-cols-3 gap-4">
-            {p.ai.tips.map((t, i) => (
-              <div key={i} className="flex gap-3 overflow-hidden rounded-[22px] border-[3px] border-line bg-white px-4 py-3">
-                <div className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-pink text-[22px] font-semibold text-white">{i + 1}</div>
-                <div className="flex flex-col gap-[6px]"><div className="text-[18px] font-semibold">{t.title}</div><div className="text-[16px] leading-[1.3]">{t.detail}</div></div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      <div className="flex items-center gap-4">
-        <button className={btnPrimary} onClick={save} disabled={saving || p.saved || !p.canSave}>{p.saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save report'}</button>
-        <button className={btnOutline} onClick={pdf}>Download PDF</button>
-        <button className={btnGhost} onClick={() => setConfirmRetake(true)}>Retake test</button>
-        {p.saved && <button className="text-[18px] text-concern-ink underline" onClick={() => setConfirmDel(true)}>Delete this child's data</button>}
-        <div className="ml-auto max-w-[340px] text-right text-[17px] leading-tight text-muted">
-          {msg && <div className="mb-1 font-semibold text-ink">{msg}</div>}
-          {!p.canSave && !p.saved && <div className="mb-1">Demo mode: nothing is stored.</div>}
-          This is a screening tool, not a medical diagnosis.
+        <div className="flex flex-wrap items-center gap-[14px]">
+          <button onClick={save} disabled={saving || p.saved || !p.canSave} className="h-[62px] rounded-[30px] bg-[rgba(217,22,86,0.8)] px-8 text-[21px] font-bold text-white shadow-[0_4px_4px_rgba(0,0,0,.25)] disabled:opacity-50">{p.saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save report'}</button>
+          <button onClick={pdf} className="h-[62px] rounded-[30px] border-[3px] border-pink bg-white px-8 text-[21px] font-bold text-pink-dark">Share as PDF</button>
+          <button onClick={() => setConfirm('retake')} className="h-[62px] rounded-[30px] border-[3px] border-[#CFC2D6] bg-white px-[30px] text-[21px] font-bold">Retake test</button>
+        </div>
+        {msg && <div className="text-[19px] font-bold">{msg}</div>}
+        {!p.canSave && !p.saved && <div className="text-[17px] text-ink">{p.demo ? 'Demo mode: nothing is stored.' : 'Nothing to save yet.'}</div>}
+        {p.saved && <button className="self-start text-[18px] font-bold text-concern-ink underline" onClick={() => setConfirm('delete')}>Delete this child's data</button>}
+        <div className="border-t-2 border-[#EECBF4] pt-3 text-[17px] leading-[1.5] text-ink">
+          This is a screening tool, not a medical diagnosis. Pen measurements (speed, pauses, pressure, tracing) come from your stylus data; the other skills are judged by AI from the writing samples and should be checked by an adult.
         </div>
       </div>
 
-      {confirmRetake && (
+      {confirm === 'retake' && (
         <Modal title="Retake the test?" actions={<>
-          <button className={btnGhost} onClick={() => setConfirmRetake(false)}>Cancel</button>
+          <button className={btnGhost} onClick={() => setConfirm(null)}>Cancel</button>
           <button className={btnPrimary} onClick={p.onRetake}>Retake</button>
-        </>}>{p.saved ? 'Your saved report stays. ' : 'This report has not been saved and will be lost. '}The child will start again from the warm-up.</Modal>
+        </>}>{p.saved ? 'Your saved report stays. ' : 'This report has not been saved and will be lost. '}You will go back to setup.</Modal>
       )}
-      {confirmDel && (
-        <Modal title={`Delete ${p.child.firstName}'s data?`} actions={<>
-          <button className={btnGhost} onClick={() => setConfirmDel(false)}>Cancel</button>
-          <button className={btnPrimary} onClick={async () => { try { await p.onDeleteData() } catch { setMsg("Couldn't delete. Please try again."); setConfirmDel(false) } }}>Delete everything</button>
+      {confirm === 'leave' && (
+        <Modal title="Leave the results?" actions={<>
+          <button className={btnGhost} onClick={() => setConfirm(null)}>Stay</button>
+          <button className={btnPrimary} onClick={p.onRetake}>Leave</button>
+        </>}>{p.saved ? 'Your saved report stays in your account.' : 'This report has not been saved and will be lost.'}</Modal>
+      )}
+      {confirm === 'delete' && (
+        <Modal title={`Delete ${name}'s data?`} actions={<>
+          <button className={btnGhost} onClick={() => setConfirm(null)}>Cancel</button>
+          <button className={btnPrimary} onClick={async () => { try { await p.onDeleteData() } catch { setMsg("Couldn't delete. Please try again."); setConfirm(null) } }}>Delete everything</button>
         </>}>This permanently removes the child's details, all writing images, measurements and results from your account. It cannot be undone.</Modal>
       )}
     </div>

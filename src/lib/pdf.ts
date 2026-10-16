@@ -1,22 +1,24 @@
 import { jsPDF } from 'jspdf'
 import { blobToDataUrl } from './image'
-import { LEVEL_STYLE, SKILLS } from './skills'
+import { LV, type Card, type Lv } from './cards'
 import type { AggregateMetrics } from './metrics'
-import type { AiAssessment, ChildInfo } from '../types'
+import type { ChildInfo } from '../types'
 
 export interface PdfSample { title: string; blob: Blob; note?: string }
 export interface PdfInput {
   child: ChildInfo
   dateLabel: string
   durationLabel: string
-  ai: AiAssessment
+  overall: { title: string; text: string; l: Lv }
+  cards: Card[]
+  tips: { title: string; detail: string }[]
   agg: AggregateMetrics
   samples: PdfSample[]
   demo: boolean
 }
 
-const RGB: Record<string, [number, number, number]> = {
-  good: [63, 157, 98], watch: [217, 164, 65], concern: [214, 73, 63],
+const RGB: Record<Lv, [number, number, number]> = {
+  g: [63, 157, 98], a: [217, 164, 65], r: [214, 73, 63], n: [154, 149, 138],
 }
 
 function imgSize(url: string): Promise<{ w: number; h: number }> {
@@ -58,27 +60,25 @@ export async function downloadPdf(inp: PdfInput) {
   y = 20
   para('ScribbleSense handwriting screening', 20, [225, 69, 120], true)
   para(`${inp.child.firstName} · age ${inp.child.age} · ${inp.child.hand}-handed · ${inp.dateLabel} · ${inp.durationLabel}`, 11, [106, 99, 132])
-  if (inp.demo) para('DEMO MODE: these are example results, not based on this child\'s writing.', 11, RGB.concern, true)
+  if (inp.demo) para('DEMO MODE: these are example results, not based on this child\'s writing.', 11, RGB.r, true)
   y += 3
 
   // overall
-  const lvl = inp.ai.overall.level
-  const col = lvl === 'Typical' ? RGB.good : lvl === 'Some areas to watch' ? RGB.watch : RGB.concern
+  const col = RGB[inp.overall.l]
   doc.setFillColor(...col); doc.rect(M, y, 3, 5, 'F')
-  para(lvl, 16, col, true, 6)
+  para(inp.overall.title, 16, col, true, 6)
   y -= 1
-  para(inp.ai.overall.summary, 11)
+  para(inp.overall.text, 11)
   y += 3
 
   // skills
   para('Skills', 14, [73, 66, 104], true)
-  for (const s of SKILLS) {
-    const r = inp.ai[s.key]
+  for (const c of inp.cards) {
     ensure(12)
-    doc.setFillColor(...RGB[r.level]); doc.circle(M + 2, y + 2.5, 1.8, 'F')
-    para(`${s.title}: ${LEVEL_STYLE[r.level].word}`, 11, [73, 66, 104], true, 7)
+    doc.setFillColor(...RGB[c.l]); doc.circle(M + 2, y + 2.5, 1.8, 'F')
+    para(`${c.title}: ${LV[c.l].rate}`, 11, [73, 66, 104], true, 7)
     y -= 1
-    para(r.explanation, 10, [73, 66, 104], false, 7)
+    para(c.line, 10, [73, 66, 104], false, 7)
   }
   y += 3
 
@@ -97,7 +97,7 @@ export async function downloadPdf(inp: PdfInput) {
 
   // tips
   para('Practice ideas', 14, [73, 66, 104], true)
-  inp.ai.tips.forEach((t, i) => {
+  inp.tips.forEach((t, i) => {
     para(`${i + 1}. ${t.title}`, 11, [168, 42, 89], true)
     y -= 1
     para(t.detail, 10, [73, 66, 104], false, 5)

@@ -27,12 +27,12 @@ Reply with STRICT JSON ONLY, no markdown, no commentary, exactly this shape:
  "stayingOnLine": {"level": "...", "explanation": "..."},
  "spacing": {"level": "...", "explanation": "..."},
  "letterReversals": {"level": "...", "explanation": "..."},
- "spelling": {"level": "...", "explanation": "... (judge the dictation and free-writing samples)"},
+ "spelling": {"level": "...", "explanation": "... (judge the dictation and copy samples)"},
  "overall": {"level": "Typical|Some areas to watch|Recommend specialist review", "summary": "2-3 friendly sentences"},
  "tips": [{"title": "short", "detail": "one practical practice idea"}],
- "sampleNotes": {"<taskId>": "very short note (max 8 words) for each non-skipped task"}
+ "sampleNotes": {"<taskId>": "very short note (max 8 words) for each task"}
 }
-"tips" must contain 2 or 3 items. If a task was skipped, say less about it and do not penalise the child.`
+"tips" must contain 2 or 3 items. The tracing sample mainly informs "stayingOnLine" and "letterFormation" (pencil control).`
 
 // ---- validation (keep in sync with src/lib/validate.ts) ----
 // deno-lint-ignore no-explicit-any
@@ -111,15 +111,16 @@ function buildMessages(body: Any): Any[] {
     text:
       `Child: age ${body.age}, writes with the ${body.hand} hand.\n` +
       `Whole-test pen measurements (calculated by software, not by you): ${JSON.stringify(body.aggregate)}\n` +
+      `Tracing task: traceOnLinePct = % of pen points that stayed on the guide line, traceCoveredPct = % of the outline covered; red segments in the image mean the pen left the line.\n` +
       `Pause = no pen movement for 2s or more. lettersEstimate is a rough count of written glyphs. steadiness is a 0-100 smoothness index. pressure values are 0-1 (pressureSupported=false means the pen reported no real pressure).\n` +
       `The samples follow, one image per task, in order.`,
   })
   for (const t of body.tasks) {
     content.push({
       type: 'text',
-      text: `\n--- Task id "${t.taskId}" (${t.label}): ${t.instruction}${t.skipped ? ' [SKIPPED - no image]' : ''}\nMetrics: ${JSON.stringify(t.metrics)}`,
+      text: `\n--- Task id "${t.taskId}" (${t.label}): ${t.instruction}\nMetrics: ${JSON.stringify(t.metrics)}`,
     })
-    if (t.image && !t.skipped) {
+    if (t.image) {
       content.push({ type: 'image_url', image_url: { url: `data:image/png;base64,${t.image}` } })
     }
   }

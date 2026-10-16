@@ -21,11 +21,8 @@ export const DEMO_RESULT: AiAssessment = {
   ],
   sampleNotes: {
     letters: 'd and b look swapped; a left open',
-    numbers: 'Numbers are clear and even',
     copy: 'Line drifts below the baseline',
     dictation: 'p turned round in "pig"',
-    shapes: 'Square corners are rounded',
-    free: 'Readable; one small spelling slip',
-    fast: 'Letters get larger as speed rises',
+    tracing: 'Mostly on the line; corners rounded',
   },
 }

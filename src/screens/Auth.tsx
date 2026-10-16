@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { supabase, demoForced } from '../lib/supabase'
-import { btnGhost, btnPrimary } from '../components/Modal'
+import { supabase } from '../lib/supabase'
+import { Banner } from '../components/Banner'
 
 export function AuthScreen({ onDemo }: { onDemo: () => void }) {
   const [mode, setMode] = useState<'in' | 'up'>('in')
@@ -23,34 +23,29 @@ export function AuthScreen({ onDemo }: { onDemo: () => void }) {
     else if (mode === 'up' && !data.session) setMsg('Account created. Check your email to confirm, then sign in.')
   }
 
-  const field = 'h-[72px] rounded-[22px] border-[3px] border-line bg-white px-6 text-[28px] outline-none focus:border-pink focus:shadow-[0_0_0_6px_#F8C6D8]'
+  const field = 'h-[72px] rounded-[22px] border-[3px] border-white bg-white px-6 text-[28px] outline-none focus:border-pink'
 
   return (
-    <div className="absolute inset-0 flex items-center justify-center gap-16 px-16">
-      <div className="flex w-[420px] flex-col items-center gap-6 text-center">
-        <img src="/assets/scribblesense-logo.png" alt="ScribbleSense" className="w-[320px]" />
-        <img src="/assets/m5.png" alt="" className="h-[220px]" />
-        <div className="text-[24px] text-muted">A gentle handwriting check-in for children aged 6–12.</div>
-      </div>
-      <div className="w-[540px] rounded-[34px] border-[3px] border-line bg-white p-10">
-        <div className="mb-1 text-[16px] font-semibold tracking-[2px] text-pink">FOR THE GROWN-UP</div>
-        <div className="mb-6 text-[40px] font-semibold leading-tight">{mode === 'in' ? 'Sign in' : 'Create your account'}</div>
+    <div className="absolute inset-0">
+      <Banner title="Grown-ups" sub={mode === 'in' ? 'Sign in to start' : 'Create your account'} />
+      <div className="absolute inset-x-[23px] top-[218px] flex flex-col gap-5 rounded-[25px] bg-[#EECBF4] p-8">
+        <img src="/assets/m5.png" alt="" className="mx-auto h-[190px]" />
+        <div className="text-center text-[22px] text-ink">A gentle handwriting check-in for children aged 6–12.</div>
         {supabase ? (
           <form onSubmit={submit} className="flex flex-col gap-4">
             <input className={field} type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             <input className={field} type="password" required minLength={8} placeholder="Password (8+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} />
-            {msg && <div className="text-[20px] text-concern-ink">{msg}</div>}
-            <button disabled={busy} className={btnPrimary + ' h-[76px] text-[28px]'}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
-            <button type="button" className="text-[20px] text-pink-dark underline" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg('') }}>
+            {msg && <div className="rounded-2xl bg-white p-3 text-[19px] text-concern-ink">{msg}</div>}
+            <button disabled={busy} className="h-[65px] rounded-[30px] bg-[rgba(217,22,86,0.8)] text-[24px] font-bold text-white shadow-[0_4px_4px_rgba(0,0,0,.25)] disabled:opacity-60">{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
+            <button type="button" className="text-[20px] font-bold text-pink-dark underline" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg('') }}>
               {mode === 'in' ? 'New here? Create an account' : 'Already have an account? Sign in'}
             </button>
-            <div className="text-[16px] text-muted">For parents, carers and teachers (18+). Children never sign in.</div>
+            <div className="text-center text-[16px] text-ink">For parents, carers and teachers (18+). Children never sign in.</div>
           </form>
         ) : (
-          <div className="mb-4 text-[20px] leading-snug text-muted">Supabase isn't configured yet, so sign-in is switched off. Add your keys to <code>.env</code> (see README) or try the demo.</div>
+          <div className="rounded-2xl bg-white p-4 text-[19px] leading-snug">Supabase isn't configured yet, so sign-in is switched off. Add your keys to <code>.env</code> (see README) or try the demo.</div>
         )}
-        <button className={btnGhost + ' mt-5 w-full'} onClick={onDemo}>Try demo mode (fake AI results, nothing saved)</button>
-        {demoForced && !supabase && <div className="mt-3 text-[16px] text-muted">Demo mode uses no API credits.</div>}
+        <button className="h-[62px] rounded-[30px] border-[3px] border-pink bg-white text-[21px] font-bold text-pink-dark" onClick={onDemo}>Try demo mode (fake AI results, nothing saved)</button>
       </div>
     </div>
   )

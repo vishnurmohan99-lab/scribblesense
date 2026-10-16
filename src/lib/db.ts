@@ -30,7 +30,7 @@ export interface SaveInput {
   model: string
   ai: AiAssessment
   aggregate: AggregateMetrics
-  tasks: { taskId: string; skipped: boolean; blob: Blob | null; metrics: Metrics | null }[]
+  tasks: { taskId: string; blob: Blob; metrics: Metrics; trace?: { acc: number; cov: number } }[]
 }
 
 export async function saveAssessment(input: SaveInput): Promise<{ childId: string; assessmentId: string }> {
@@ -67,14 +67,11 @@ export async function saveAssessment(input: SaveInput): Promise<{ childId: strin
   try {
     const rows = []
     for (const t of input.tasks) {
-      let path: string | null = null
-      if (t.blob && !t.skipped) {
-        path = `${uid}/${assessmentId}/${t.taskId}.png`
-        const { error } = await sb.storage.from(BUCKET).upload(path, t.blob, { contentType: 'image/png' })
-        if (error) throw error
-        uploaded.push(path)
-      }
-      rows.push({ assessment_id: assessmentId, task_id: t.taskId, skipped: t.skipped, image_path: path, metrics: t.metrics })
+      const path = `${uid}/${assessmentId}/${t.taskId}.png`
+      const { error } = await sb.storage.from(BUCKET).upload(path, t.blob, { contentType: 'image/png' })
+      if (error) throw error
+      uploaded.push(path)
+      rows.push({ assessment_id: assessmentId, task_id: t.taskId, image_path: path, metrics: { ...t.metrics, ...(t.trace ? { trace: t.trace } : {}) } })
     }
     const { error: sErr } = await sb.from('task_samples').insert(rows)
     if (sErr) throw sErr

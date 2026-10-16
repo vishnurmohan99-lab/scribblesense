@@ -7,9 +7,15 @@ export interface Pt {
   tiltY: number
   /** ms, performance.now() timeline */
   t: number
+  /** tracing task only: point is away from the guide line */
+  off?: boolean
+  side?: 'in' | 'out'
 }
 export interface Stroke {
   pts: Pt[]
+  color: string
+  /** pen thickness multiplier */
+  wm: number
 }
 
 export type Level = 'good' | 'watch' | 'concern'
@@ -63,10 +69,21 @@ export interface ChildInfo {
   consent: boolean
 }
 
+export interface TraceResult {
+  /** % of pen points that stayed on the line */
+  acc: number
+  /** % of the outline that was covered */
+  cov: number
+}
+
 export interface TaskResult {
   taskId: string
-  skipped: boolean
-  blob: Blob | null
-  url: string | null
-  metrics: Metrics | null
+  blob: Blob
+  url: string
+  metrics: Metrics
+  /** kept in memory only (never stored or sent): used for the highlight boxes */
+  strokes: Stroke[]
+  width: number
+  height: number
+  trace?: TraceResult
 }

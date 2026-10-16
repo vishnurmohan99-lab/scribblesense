@@ -1,52 +1,57 @@
-export type TaskKind = 'plain' | 'copy' | 'dictation' | 'free'
+import { cfgFor } from './config'
+
+export type TaskKey = 't1' | 't2' | 't3' | 't4'
 
 export interface TaskDef {
-  id: string
-  kind: TaskKind
-  title: string
-  sub?: string
-  /** read aloud by the speaker icon */
+  key: TaskKey
+  id: 'letters' | 'copy' | 'dictation' | 'tracing'
+  /** short name used on thumbnails and in the PDF */
+  label: string
+  /** banner subtitle */
+  sub: string
+  /** line shown under the banner */
+  prompt: string
+  /** read aloud by the speaker button */
   speakText: string
   /** sent to the AI so it knows what was asked */
   aiInstruction: string
   countsLetters: boolean
   sentence?: string
   words?: string[]
-  timerSec?: number
-  /** short label for thumbnails and the PDF */
-  label: string
+  shape?: string
+  vertices?: [number, number][]
 }
 
-export const DICTATION_WORDS = ['cat', 'dog', 'bed', 'pig', 'sun']
-export const COPY_SENTENCE = 'The quick brown fox jumps over the lazy dog.'
-
-export const TASKS: TaskDef[] = [
-  {
-    id: 'letters', kind: 'plain', label: 'Alphabet',
-    title: 'Write the letters a to z', sub: 'from memory',
-    speakText: 'Write the letters a to z, from memory.',
-    aiInstruction: 'Write the alphabet a to z from memory, on lined paper.',
-    countsLetters: true,
-  },
-  {
-    id: 'copy', kind: 'copy', label: 'Copy',
-    title: 'Copy the sentence', sentence: COPY_SENTENCE,
-    speakText: `Copy this sentence. ${COPY_SENTENCE}`,
-    aiInstruction: `Copy this sentence: "${COPY_SENTENCE}"`,
-    countsLetters: true,
-  },
-  {
-    id: 'dictation', kind: 'dictation', label: 'Dictation',
-    title: 'Tap to hear a word. Write it.', words: DICTATION_WORDS,
-    speakText: 'Tap the speaker to hear a word, then write it.',
-    aiInstruction: `Dictation: the child heard 5 words and wrote one per numbered row, in this order: ${DICTATION_WORDS.join(', ')}.`,
-    countsLetters: true,
-  },
-  {
-    id: 'free', kind: 'free', label: 'Free writing',
-    title: 'Write 2 sentences about your favourite animal.', timerSec: 120,
-    speakText: 'Write two sentences about your favourite animal.',
-    aiInstruction: 'Free writing (2 minutes): two sentences about the child\'s favourite animal.',
-    countsLetters: true,
-  },
-]
+/** The four exercises of the design, adapted to the child's age. */
+export function buildTasks(age: number): TaskDef[] {
+  const c = cfgFor(age)
+  return [
+    {
+      key: 't1', id: 'letters', label: 'Letters', sub: 'Letters',
+      prompt: c.t1, speakText: c.t1,
+      aiInstruction: `Letters from memory on lined paper: "${c.t1}".`,
+      countsLetters: true,
+    },
+    {
+      key: 't2', id: 'copy', label: 'Copy', sub: 'Copy',
+      prompt: 'Copy the sentence below', sentence: c.sentence,
+      speakText: `Copy this sentence. ${c.sentence}`,
+      aiInstruction: `Copy this sentence: "${c.sentence}"`,
+      countsLetters: true,
+    },
+    {
+      key: 't3', id: 'dictation', label: 'Dictation', sub: 'Dictation',
+      prompt: 'Tap the speaker. Write the word.', words: c.words,
+      speakText: 'Tap the speaker to hear a word, then write it.',
+      aiInstruction: `Dictation: the child heard 5 words and wrote them on the numbered lines, in this order: ${c.words.join(', ')}.`,
+      countsLetters: true,
+    },
+    {
+      key: 't4', id: 'tracing', label: 'Tracing', sub: 'Tracing',
+      prompt: `Trace the ${c.shape}. Stay on the line.`, shape: c.shape, vertices: c.v,
+      speakText: `Trace the ${c.shape}. Stay on the line.`,
+      aiInstruction: `Tracing: the child traced a ${c.shape} (guide drawn as a dotted line inside a pale band). Red pen segments mean the pen left the line.`,
+      countsLetters: false,
+    },
+  ]
+}

@@ -5,13 +5,21 @@ A tablet web app (PWA) for a simple AI-assisted handwriting screening of childre
 
 React + Vite + TypeScript + Tailwind · Supabase (adult login, Postgres, Storage, Edge Function) · OpenRouter (AI) · jsPDF.
 
-## Flow
+## Flow (portrait, 834 x 1194 design scaled to fit the tablet)
 
-Adult sign-in → setup (first name, age, hand, consent) → child welcome screen → warm-up tracing (not scored) → 4 tasks
-(alphabet a–z, copy a sentence, dictation of 5 words, free writing 2 min)
-→ "Great job!" → adult **View results** → summary + skill cards, samples, tips → Save / Download PDF / Retake.
+Adult sign-in → adult setup (first name, age, hand, consent) → child home screen "Start Diagnosis"
+→ warm-up tracing (not scored) → 4 exercises → "Great job!" → adult **View results** → results → Save report / Share as PDF / Retake.
 
-Design: follows the ScribbleSense design file and the iPad home-screen mockup; it has the same 4 tasks as the design (pink `#E14578`, Comic Neue, 1194×834 landscape stage scaled to fit any tablet).
+The exercises follow the design prototype and adapt to the child's age:
+
+1. **Letters** from memory (a–f at 6–7, a–z at 8–9, a–z then A–Z at 10–12)
+2. **Copy** a sentence (longer for older children)
+3. **Dictation** of 5 words with a speaker button and replay (age-based word lists)
+4. **Tracing** a shape that depends on age (triangle, house, star, heart, arrow, lightning bolt...) with live "on the line / outside the line" feedback, a green glow, red ink where the pen leaves the line and a coverage bar
+
+Other design features: pen colour and thickness pickers, undo and clear, colour-coded skill cards (green, amber, red, with symbols), writing samples with highlight boxes around oversized or off-baseline strokes, practice ideas, and a "not enough writing" state.
+
+Design: ported from the ScribbleSense design file `Handwriting Prototype Portrait` (colours, fonts, layout, assets).
 
 ## 1. Run it in demo mode (no Supabase, no API credits)
 
@@ -92,5 +100,5 @@ src/lib/pdf.ts          jsPDF report          supabase/migrations               
 ## Not done / to check on a real device
 
 - Typecheck and build pass and the demo flow works in a desktop browser (mouse testing mode). Still to try on an iPad with Apple Pencil and an Android tablet with a stylus.
-- Thumbnails show the captured image with an AI note; they do not draw highlight boxes on problem spots.
+- Highlight boxes on the samples come from simple size/baseline rules on the stroke data, not from the AI.
 - Offline use covers the app shell only; results need a connection.

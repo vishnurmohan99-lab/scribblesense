@@ -20,7 +20,7 @@
   button { font-family: inherit; cursor: pointer; }
 }
 
-.rotate-overlay { display: none; }
-@media (orientation: portrait) and (max-width: 1000px) {
-  .rotate-overlay { display: flex; }
+@keyframes fall {
+  0% { transform: translateY(-120px) rotate(0); }
+  100% { transform: translateY(1300px) rotate(360deg); }
 }
