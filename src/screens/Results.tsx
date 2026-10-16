@@ -128,16 +128,16 @@ export function ResultsScreen(p: Props) {
       ) : (
         <>
           <div className="text-[28px] font-semibold">Writing samples</div>
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-4 gap-4">
             {samples.map((r) => {
               const t = TASKS.find((x) => x.id === r.taskId)!
               return (
-                <div key={r.taskId} className="flex flex-col gap-1 rounded-[18px] border-[3px] border-line bg-white p-2">
-                  <div className="h-[80px] overflow-hidden rounded-[14px] bg-white">
+                <div key={r.taskId} className="flex flex-col gap-2 rounded-[24px] border-[3px] border-line bg-white p-[14px]">
+                  <div className="h-[150px] overflow-hidden rounded-[14px] bg-white">
                     <img src={r.url!} alt={`${t.label} sample`} className="h-full w-full object-contain" />
                   </div>
-                  <div className="text-[15px] font-semibold leading-none">{t.label}</div>
-                  <div className="min-h-[48px] text-[13px] leading-tight text-muted">{p.ai.sampleNotes?.[r.taskId] ?? ''}</div>
+                  <div className="text-[17px] font-semibold leading-none">{t.label}</div>
+                  <div className="min-h-[40px] text-[15px] leading-tight text-muted">{p.ai.sampleNotes?.[r.taskId] ?? ''}</div>
                 </div>
               )
             })}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Stage } from './components/Stage'
 import { AuthScreen } from './screens/Auth'
 import { SetupScreen } from './screens/Setup'
+import { WelcomeScreen } from './screens/Welcome'
 import { TaskScreen } from './screens/Task'
 import { FinishScreen } from './screens/Finish'
 import { ResultsScreen } from './screens/Results'
@@ -13,7 +14,7 @@ import { TASKS } from './lib/tasks'
 import { stopSpeaking } from './lib/speech'
 import type { ChildInfo, TaskResult } from './types'
 
-type Phase = 'setup' | 'warmup' | 'task' | 'finish' | 'results'
+type Phase = 'setup' | 'welcome' | 'warmup' | 'task' | 'finish' | 'results'
 type AStatus = 'running' | 'done' | 'error'
 
 const NEW_CHILD: ChildInfo = { firstName: '', age: 8, hand: 'right', consent: false }
@@ -102,10 +103,11 @@ export default function App() {
         child={child}
         setChild={(c) => { setChild(c); if (c.firstName !== child.firstName || c.age !== child.age || c.hand !== child.hand) setChildId(null) }}
         demo={demo} allowAny={allowAny} setAllowAny={setAllowAny}
-        onStart={() => { resetTest(); setStartedAt(Date.now()); setPhase('warmup') }}
+        onStart={() => { resetTest(); setPhase('welcome') }}
         onUseSaved={useSaved} onSignOut={signOut}
       />
     )
+  else if (phase === 'welcome') body = <WelcomeScreen name={child.firstName.trim()} onStart={() => { setStartedAt(Date.now()); setPhase('warmup') }} />
   else if (phase === 'warmup') body = <TaskScreen key="warm" def={null} index={0} allowAnyPointer={allowAny} onComplete={onTaskDone} onExit={leave} />
   else if (phase === 'task') body = <TaskScreen key={TASKS[taskIdx].id} def={TASKS[taskIdx]} index={taskIdx + 1} allowAnyPointer={allowAny} onComplete={onTaskDone} onExit={leave} />
   else if (phase === 'finish')

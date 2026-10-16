@@ -1,4 +1,4 @@
-export type TaskKind = 'plain' | 'copy' | 'dictation' | 'shapes' | 'free' | 'fast'
+export type TaskKind = 'plain' | 'copy' | 'dictation' | 'free'
 
 export interface TaskDef {
   id: string
@@ -19,7 +19,6 @@ export interface TaskDef {
 
 export const DICTATION_WORDS = ['cat', 'dog', 'bed', 'pig', 'sun']
 export const COPY_SENTENCE = 'The quick brown fox jumps over the lazy dog.'
-export const FAST_PHRASE = 'the cat sat on the mat'
 
 export const TASKS: TaskDef[] = [
   {
@@ -27,13 +26,6 @@ export const TASKS: TaskDef[] = [
     title: 'Write the letters a to z', sub: 'from memory',
     speakText: 'Write the letters a to z, from memory.',
     aiInstruction: 'Write the alphabet a to z from memory, on lined paper.',
-    countsLetters: true,
-  },
-  {
-    id: 'numbers', kind: 'plain', label: 'Numbers',
-    title: 'Write the numbers 1 to 20', sub: 'from memory',
-    speakText: 'Write the numbers one to twenty, from memory.',
-    aiInstruction: 'Write the numbers 1 to 20 from memory, on lined paper.',
     countsLetters: true,
   },
   {
@@ -51,24 +43,10 @@ export const TASKS: TaskDef[] = [
     countsLetters: true,
   },
   {
-    id: 'shapes', kind: 'shapes', label: 'Shapes',
-    title: 'Copy the shapes', sub: 'circle, square, triangle, cross',
-    speakText: 'Copy the shapes: a circle, a square, a triangle and a cross.',
-    aiInstruction: 'Copy 4 shapes into 4 boxes, left to right: circle, square, triangle, cross.',
-    countsLetters: false,
-  },
-  {
     id: 'free', kind: 'free', label: 'Free writing',
     title: 'Write 2 sentences about your favourite animal.', timerSec: 120,
     speakText: 'Write two sentences about your favourite animal.',
     aiInstruction: 'Free writing (2 minutes): two sentences about the child\'s favourite animal.',
-    countsLetters: true,
-  },
-  {
-    id: 'fast', kind: 'fast', label: 'Fast writing',
-    title: 'Write it again and again, as fast as you can', sentence: FAST_PHRASE, timerSec: 60,
-    speakText: `Write the cat sat on the mat as many times as you can in one minute.`,
-    aiInstruction: `Fast writing (1 minute): write "${FAST_PHRASE}" as many times as possible.`,
     countsLetters: true,
   },
 ]

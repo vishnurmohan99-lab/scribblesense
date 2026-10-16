@@ -7,11 +7,11 @@ React + Vite + TypeScript + Tailwind · Supabase (adult login, Postgres, Storage
 
 ## Flow
 
-Adult sign-in → setup (first name, age, hand, consent) → warm-up tracing (not scored) → 7 tasks
-(alphabet, numbers 1–20, copy a sentence, dictation, shapes, free writing 2 min, fast writing 1 min)
+Adult sign-in → setup (first name, age, hand, consent) → child welcome screen → warm-up tracing (not scored) → 4 tasks
+(alphabet a–z, copy a sentence, dictation of 5 words, free writing 2 min)
 → "Great job!" → adult **View results** → summary + skill cards, samples, tips → Save / Download PDF / Retake.
 
-Design: matches the ScribbleSense design file (pink `#E14578`, Comic Neue, 1194×834 landscape stage scaled to fit any tablet).
+Design: follows the ScribbleSense design file and the iPad home-screen mockup; it has the same 4 tasks as the design (pink `#E14578`, Comic Neue, 1194×834 landscape stage scaled to fit any tablet).
 
 ## 1. Run it in demo mode (no Supabase, no API credits)
 
@@ -52,7 +52,7 @@ supabase functions deploy analyse
 - `AI_MODEL` is any OpenRouter vision-capable model id. Change it with `supabase secrets set AI_MODEL=...` (no redeploy needed for secrets in most setups; redeploy if the change doesn't apply).
 - To switch provider, edit `callModel()` in `supabase/functions/analyse/index.ts`. Nothing else changes.
 - JWT verification is on, so only signed-in adults can call it. The function validates the JSON, retries once, then returns an error that the app shows as a friendly message.
-- All 7 images (resized to about 1 megapixel, PNG) and the stroke metrics go in **one** request. The child's name is never sent.
+- All task images (resized to about 1 megapixel, PNG) and the stroke metrics go in **one** request. The child's name is never sent.
 
 ## 4. Deploy the app
 

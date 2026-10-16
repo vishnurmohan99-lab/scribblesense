@@ -15,7 +15,7 @@ interface Props {
   onSignOut: () => void
 }
 
-const STEPS = ['Warm-up tracing', 'Alphabet and numbers', 'Copy a sentence', 'Listen and write words', 'Copy shapes', 'Free writing', 'Fast writing']
+const STEPS = ['Warm-up tracing', 'Write the alphabet', 'Copy a sentence', 'Listen and write words', 'Free writing']
 
 export function SetupScreen({ child, setChild, demo, allowAny, setAllowAny, onStart, onUseSaved, onSignOut }: Props) {
   const [showSaved, setShowSaved] = useState(false)
@@ -88,14 +88,14 @@ export function SetupScreen({ child, setChild, demo, allowAny, setAllowAny, onSt
 
       <div className="flex w-[430px] flex-none flex-col gap-3 rounded-[34px] border-[3px] border-line bg-white px-9 py-7">
         <div className="text-[26px] font-semibold">What {nm === 'your child' ? 'your child' : nm} will do</div>
-        <div className="flex flex-col gap-[7px]">
+        <div className="flex flex-col gap-[10px]">
           {STEPS.map((s, i) => (
-            <div key={s} className="flex items-center gap-4 text-[20px]">
-              <div className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-pink-pale font-semibold text-pink-dark">{i + 1}</div>{s}
+            <div key={s} className="flex items-center gap-4 text-[22px]">
+              <div className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-pink-pale font-semibold text-pink-dark">{i + 1}</div>{s}
             </div>
           ))}
         </div>
-        <div className="text-[17px] leading-snug text-muted">About 12 minutes. Pencil only; {nm} can rest their hand on the screen.</div>
+        <div className="text-[17px] leading-snug text-muted">About 10 minutes. Pencil only; {nm} can rest their hand on the screen.</div>
         <button
           disabled={!valid}
           onClick={onStart}

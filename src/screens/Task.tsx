@@ -20,18 +20,6 @@ interface Props {
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-function ShapePreview() {
-  const c = '#494268'
-  return (
-    <div className="flex items-center gap-6">
-      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke={c} strokeWidth="5"><circle cx="32" cy="32" r="24" /></svg>
-      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke={c} strokeWidth="5" strokeLinejoin="round"><rect x="9" y="9" width="46" height="46" /></svg>
-      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke={c} strokeWidth="5" strokeLinejoin="round"><path d="M32 8 L58 54 H6 Z" /></svg>
-      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke={c} strokeWidth="5" strokeLinecap="round"><path d="M32 8v48M8 32h48" /></svg>
-    </div>
-  )
-}
-
 export function TaskScreen({ def, index, allowAnyPointer, onComplete, onExit }: Props) {
   const warm = def === null
   const canvas = useRef<CanvasHandle>(null)
@@ -43,7 +31,7 @@ export function TaskScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
   const [confirm, setConfirm] = useState<'skip' | 'exit' | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const guide: GuideKind = warm ? 'warmup' : def.kind === 'shapes' ? 'shapes' : 'lines'
+  const guide: GuideKind = warm ? 'warmup' : 'lines'
   const total = TASKS.length
 
   // read the instruction aloud when the task opens
@@ -129,15 +117,13 @@ export function TaskScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
         <div className="text-[38px] font-semibold">Trace the lines and the circle</div>
       </div>
     )
-  } else if (def.kind === 'copy' || def.kind === 'fast') {
+  } else if (def.kind === 'copy') {
     header = (
       <div className="flex h-[110px] flex-none items-center gap-[22px] rounded-[28px] bg-pink-pale px-6">
         <button onClick={() => speak(def.speakText)} aria-label="Hear it again" className="flex h-[70px] w-[70px] flex-none items-center justify-center rounded-full border-[3px] border-pink bg-white text-pink"><Speaker size={36} /></button>
         <div className="flex-1">
-          {def.kind === 'fast' && <div className="text-[20px] text-muted">Write this as many times as you can</div>}
-          <div className={`font-medium tracking-wide ${def.kind === 'copy' ? 'text-[42px]' : 'text-[44px]'}`}>{def.sentence}</div>
+          <div className="text-[42px] font-medium tracking-wide">{def.sentence}</div>
         </div>
-        {timerPill}
       </div>
     )
   } else if (def.kind === 'dictation') {
@@ -163,14 +149,6 @@ export function TaskScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
             )}
           </div>
         </div>
-      </div>
-    )
-  } else if (def.kind === 'shapes') {
-    header = (
-      <div className="flex h-[110px] flex-none items-center gap-[22px] rounded-[28px] bg-pink-pale px-6">
-        <button onClick={() => speak(def.speakText)} aria-label="Hear it again" className="flex h-[70px] w-[70px] flex-none items-center justify-center rounded-full border-[3px] border-pink bg-white text-pink"><Speaker size={36} /></button>
-        <div className="flex-1 text-[36px] font-semibold">Copy the shapes</div>
-        <ShapePreview />
       </div>
     )
   } else {
