@@ -130,7 +130,7 @@ export function ResultsScreen(p: Props) {
       <div className="absolute inset-x-0 bottom-0 top-[184px] flex flex-col gap-[18px] overflow-y-auto px-7 pb-10 pt-[6px]">
         {p.demo && (
           <div className="rounded-2xl border-[3px] border-concern bg-concern-tint px-4 py-2 text-[18px] font-bold text-concern-ink">
-            Demo mode: the AI parts are example results, not based on {name}'s writing.
+            Demo mode: the AI has not looked at {name}'s writing. Skills marked “Example” are made-up sample results, and the samples below show pen measurements only. Sign in for a real assessment.
           </div>
         )}
         {p.aiMissing && (

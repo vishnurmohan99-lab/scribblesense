@@ -138,7 +138,9 @@ export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: Ai
 
     return {
       n: i + 1, def, r, l,
-      headline: rep?.headline ?? 'Pen measurements only; no AI review for this task.',
+      headline: rep?.headline ?? (demo
+        ? (def.id === 'tracing' ? 'Demo mode: measured from the pen data only.' : 'Demo mode: the AI has not read this sample, so letters and words are not checked. Sign in for a real reading.')
+        : 'Pen measurements only; no AI review for this task.'),
       facts, asked: asked(def), letters, copy, dictation, written: rep?.written,
       rows: [...checks, ...aiRows, ...pen],
     }
