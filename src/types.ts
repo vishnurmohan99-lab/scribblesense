@@ -68,10 +68,16 @@ export interface TaskReport {
   level: Level
   headline: string
   findings: TaskFinding[]
-  /** copy task: what the AI read the child wrote */
+  /** letters task: the letters the AI read, in the order written, as the child meant them ('?' = unreadable) */
+  read?: string
+  /** letters the child mirrored or turned round */
+  flipped?: string[]
+  /** letters that are badly formed */
+  misshapen?: string[]
+  /** copy task: what the AI read the child wrote, mistakes kept */
   written?: string
-  /** dictation task: each word as expected vs as written */
-  words?: { expected: string; written: string; correct: boolean }[]
+  /** dictation task: each word as expected vs as written (correctness is checked in code) */
+  words?: { expected: string; written: string; correct?: boolean }[]
 }
 
 export interface AiAssessment {
@@ -99,15 +105,22 @@ export interface ChildInfo {
 
 /** Measured from the stroke data (no AI). */
 export interface TaskStats {
+  /** letter-sized shapes found */
   glyphs: number
-  /** % of pen points that left their writing row (lined tasks) or the line (tracing) */
+  /** % of pen points that left the writing box (lined tasks) or the guide line (tracing) */
   offLinePct: number
-  /** typical distance of letters from the baseline, in px */
-  baselineDriftPx: number | null
-  /** spread of letter heights, % */
-  sizeVariationPct: number | null
-  /** unevenness of gaps between letters, % */
+  /** % of letters whose bottom sits on the baseline (descenders reaching the bottom line count) */
+  baselinePct: number | null
+  /** letters sitting clearly above the baseline */
+  floating: number
+  /** letters sitting clearly below the baseline */
+  sunk: number
+  /** % of letters whose top reaches the middle line (small letters) or the top line (tall letters) */
+  heightPct: number | null
+  /** unevenness of the gaps between letters, % */
   spacingVariationPct: number | null
+  /** writing rows that contain ink */
+  rowsUsed: number
   /** 0-100 smoothness */
   steadiness: number
   shakiness: 'steady' | 'slightly shaky' | 'shaky'

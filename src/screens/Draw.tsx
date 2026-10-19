@@ -84,7 +84,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
     const metrics = computeMetrics(strokes, def.countsLetters)
     const blob = await canvas.current.toPng()
     const trace = isT4 ? canvas.current.getTrace() : undefined
-    const stats = computeTaskStats(strokes, w, metrics, !isT4, trace ? 100 - Math.round(trace.acc) : undefined)
+    const stats = computeTaskStats(strokes, w, metrics, !isT4, trace ? 100 - Math.round(trace.acc) : undefined, def.id !== 'letters')
     onComplete({
       taskId: def.id, blob, url: URL.createObjectURL(blob), metrics, strokes, width: w, height: h,
       trace, stats,

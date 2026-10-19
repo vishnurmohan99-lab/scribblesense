@@ -167,9 +167,10 @@ export function aggregate(items: { metrics: Metrics; countsLetters: boolean }[])
   return {
     writingTimeSec: r(used.reduce((s, i) => s + i.metrics.writingTimeSec, 0), 1),
     lettersPerMinute: letterMin > 0.05 ? r(letters / letterMin, 1) : null,
-    pauseCount: used.reduce((s, i) => s + i.metrics.pauseCount, 0),
-    longPauseCount: used.reduce((s, i) => s + i.metrics.longPauseCount, 0),
-    longestPauseSec: Math.max(0, ...used.map((i) => i.metrics.longestPauseSec)),
+    // pauses only count in free writing tasks: dictation includes waiting for the next word
+    pauseCount: letterItems.reduce((s, i) => s + i.metrics.pauseCount, 0),
+    longPauseCount: letterItems.reduce((s, i) => s + i.metrics.longPauseCount, 0),
+    longestPauseSec: Math.max(0, ...letterItems.map((i) => i.metrics.longestPauseSec)),
     pressureSupported: used.some((i) => i.metrics.pressureSupported),
     avgPressure: r(wsum((m) => m.avgPressure), 3),
     pressureVariation: r(wsum((m) => m.pressureVariation), 3),

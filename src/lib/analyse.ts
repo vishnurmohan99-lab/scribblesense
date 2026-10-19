@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { blobToBase64 } from './image'
 import { validateAssessment } from './validate'
-import { DEMO_RESULT } from './demo'
+import { demoResult } from './demo'
 import type { TaskDef } from './tasks'
 import type { AggregateMetrics } from './metrics'
 import type { AiAssessment, ChildInfo, TaskResult } from '../types'
@@ -28,7 +28,7 @@ export async function analyse(
 ): Promise<AnalysisOutcome> {
   if (demo || !supabase) {
     await new Promise((r) => setTimeout(r, 1500))
-    return { result: DEMO_RESULT, model: 'demo' }
+    return { result: demoResult(tasksDef), model: 'demo' }
   }
 
   const tasks = []

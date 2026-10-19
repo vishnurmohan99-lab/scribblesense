@@ -79,27 +79,66 @@ export function buildCards(ai: AiAssessment | null, agg: AggregateMetrics, trace
 
 const OV: Record<OverallLevel, Lv> = { Typical: 'g', 'Some areas to watch': 'a', 'Recommend specialist review': 'r' }
 
-export function overallView(ai: AiAssessment | null, name: string, aiMissing = false): { l: Lv; title: string; text: string } {
+export interface OverallView { l: Lv; title: string; text: string; adjusted: boolean }
+
+const TITLE: Record<'g' | 'a' | 'r', OverallLevel> = { g: 'Typical', a: 'Some areas to watch', r: 'Recommend specialist review' }
+
+/**
+ * The overall verdict. It follows the AI, but is never milder than the skill cards show
+ * (any "Review" or two "Watch" cards rule out "Typical"; three "Review" cards mean specialist review).
+ */
+export function overallView(ai: AiAssessment | null, name: string, aiMissing = false, cards: Card[] = []): OverallView {
   if (!ai && aiMissing)
     return {
-      l: 'n', title: 'AI review not ready',
+      l: 'n', title: 'AI review not ready', adjusted: false,
       text: 'The pen measurements and your samples are below. The AI part (letters, spelling, reversals and the summary) is not available yet.',
     }
   if (!ai)
     return {
-      l: 'n', title: 'Not enough writing yet',
+      l: 'n', title: 'Not enough writing yet', adjusted: false,
       text: 'There was too little writing to give a summary. Retake the test and write a little more in each task.',
     }
-  return { l: OV[ai!.overall.level], title: ai!.overall.level, text: ai!.overall.summary.replace(/\bThe child\b/g, name) }
+  const base = OV[ai.overall.level]
+  const reviews = cards.filter((c) => c.l === 'r').length
+  const watches = cards.filter((c) => c.l === 'a').length
+  let l: 'g' | 'a' | 'r' = base as 'g' | 'a' | 'r'
+  if (l === 'g' && (reviews >= 1 || watches >= 2)) l = 'a'
+  if (l === 'a' && reviews >= 3) l = 'r'
+  const adjusted = l !== base
+  const summary = ai.overall.summary.replace(/\bThe child\b/g, name)
+  return {
+    l, title: TITLE[l], adjusted,
+    text: adjusted ? `${summary} The detailed checks below found more difficulty than this summary suggests, so the result has been raised to "${TITLE[l]}".` : summary,
+  }
+}
+
+const RANGE: Record<Lv, [number, number]> = { g: [75, 100], a: [45, 74], r: [0, 44], n: [0, 100] }
+const clamp = (v: number, l: Lv) => Math.max(RANGE[l][0], Math.min(RANGE[l][1], v))
+
+/** Make every card agree with the deterministic checks (only ever makes a card stricter). */
+export function reconcileCards(cards: Card[], checks: { dictation?: { correct: number; total: number; level: Lv }; flipped: string[]; age: number }): Card[] {
+  return cards.map((c) => {
+    if (c.l === 'n') return c
+    if (c.short === 'Spelling' && checks.dictation && rank[checks.dictation.level] > rank[c.l]) {
+      const l = checks.dictation.level
+      return { ...c, l, score: clamp(c.score ?? LEVEL_SCORE[l]!, l), line: `Only ${checks.dictation.correct} of ${checks.dictation.total} dictated words were spelled correctly.` }
+    }
+    if (c.short === 'Letter reversals' && checks.age >= 8 && checks.flipped.length) {
+      const l: Lv = checks.flipped.length >= 3 ? 'r' : 'a'
+      if (rank[l] > rank[c.l]) return { ...c, l, score: clamp(c.score ?? LEVEL_SCORE[l]!, l), line: `Letters written the wrong way round: ${checks.flipped.join(', ')}.` }
+    }
+    return c
+  })
 }
 
 
 const levelOfScore = (v: number): Lv => (v >= 75 ? 'g' : v >= 45 ? 'a' : 'r')
 
-export function overallScore(ai: AiAssessment | null, cards: Card[]): number | null {
-  if (ai?.overall.score !== undefined) return ai.overall.score
+export function overallScore(ai: AiAssessment | null, cards: Card[], l: Lv): number | null {
   const known = cards.filter((c) => c.score !== null)
-  return known.length ? Math.round(known.reduce((a, c) => a + (c.score as number), 0) / known.length) : null
+  const avg = known.length ? Math.round(known.reduce((a, c) => a + (c.score as number), 0) / known.length) : null
+  const v = ai?.overall.score ?? avg
+  return v === null || l === 'n' ? v : clamp(v, l)
 }
 
 export interface GroupBar { title: string; sub: string; score: number | null; l: Lv }
@@ -120,8 +159,10 @@ const FALLBACK: Record<Lv, [string, string, string]> = {
 }
 
 /** The "Assessment" block of the design: risk, referral advice, three group bars and flagged areas. */
-export function buildAssessment(ai: AiAssessment | null, cards: Card[], l: Lv): AssessmentView {
+export function buildAssessment(ai: AiAssessment | null, cards: Card[], l: Lv, adjusted = false): AssessmentView {
   const [risk, referral, next] = FALLBACK[l]
+  // if the verdict was raised, the AI's own advice no longer matches it
+  const own = adjusted ? undefined : ai?.assessment
   const groups: [string, string, number[]][] = [
     ['Motor control', 'Line, tracing, pen pressure', [1, 2, 6]],
     ['Letters and spelling', 'Formation, reversals, spelling', [0, 4, 7]],
@@ -129,9 +170,9 @@ export function buildAssessment(ai: AiAssessment | null, cards: Card[], l: Lv): 
   ]
   return {
     l,
-    risk: ai?.assessment?.risk ?? risk,
-    referral: ai?.assessment?.referral ?? referral,
-    nextSteps: ai?.assessment?.nextSteps ?? next,
+    risk: own?.risk ?? risk,
+    referral: own?.referral ?? referral,
+    nextSteps: own?.nextSteps ?? next,
     groups: groups.map(([title, sub, ix]) => {
       const ks = ix.map((i) => cards[i]).filter((c) => c && c.score !== null)
       const score = ks.length ? Math.round(ks.reduce((a, c) => a + (c.score as number), 0) / ks.length) : null

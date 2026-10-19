@@ -1,12 +1,14 @@
 import type { AiAssessment, Level, TaskResult } from '../types'
 import type { TaskDef } from './tasks'
 import type { Lv } from './cards'
+import { checkCopy, checkDictation, checkLetters, worse, type CopyCheck, type DictationCheck, type LetterCheck } from './checks'
 
 export interface DetailRow {
   kind: string
   l: Lv
   text: string
-  src: 'ai' | 'pen'
+  /** ai = AI review of the image, check = AI reading compared with the expected answer, pen = measured from pen data */
+  src: 'ai' | 'check' | 'pen'
 }
 
 export interface TaskDetail {
@@ -15,22 +17,26 @@ export interface TaskDetail {
   r: TaskResult
   l: Lv
   headline: string
+  /** one-line count, e.g. "2 of 5 words spelled correctly" */
+  facts?: string
   asked: string
+  letters?: LetterCheck
+  copy?: CopyCheck
+  dictation?: DictationCheck
   written?: string
-  words?: { expected: string; written: string; correct: boolean }[]
   rows: DetailRow[]
 }
 
 const fromAi = (l: Level): Lv => (l === 'good' ? 'g' : l === 'watch' ? 'a' : 'r')
-const rank: Record<Lv, number> = { n: -1, g: 0, a: 1, r: 2 }
-const worst = (ls: Lv[]): Lv => ls.reduce<Lv>((a, b) => (rank[b] > rank[a] ? b : a), 'n')
+const lvOf = (rows: DetailRow[]) => rows.reduce<Lv>((a, r) => worse(a, r.l), 'g')
+const list = (xs: string[]) => xs.join(', ')
 
 /** Measures taken from the pen data (no AI), phrased for the adult. */
 function measuredRows(def: TaskDef, r: TaskResult): DetailRow[] {
   const s = r.stats
   const rows: DetailRow[] = []
   const pen = (kind: string, l: Lv, text: string) => rows.push({ kind, l, text, src: 'pen' })
-  pen('shaky', s.shakiness === 'steady' ? 'g' : s.shakiness === 'slightly shaky' ? 'a' : 'r', `Pen movement was ${s.shakiness} (smoothness ${s.steadiness}/100).`)
+  pen('shakiness', s.shakiness === 'steady' ? 'g' : s.shakiness === 'slightly shaky' ? 'a' : 'r', `Pen movement was ${s.shakiness} (smoothness ${s.steadiness}/100).`)
   if (def.id === 'tracing') {
     if (r.trace) {
       const acc = Math.round(r.trace.acc)
@@ -40,11 +46,19 @@ function measuredRows(def: TaskDef, r: TaskResult): DetailRow[] {
     }
     return rows
   }
-  const on = 100 - s.offLinePct
-  pen('alignment', s.offLinePct < 5 ? 'g' : s.offLinePct < 15 ? 'a' : 'r', `${on}% of the pen stayed inside its writing row.`)
-  if (s.baselineDriftPx !== null) pen('baseline', s.baselineDriftPx < 10 ? 'g' : s.baselineDriftPx < 20 ? 'a' : 'r', `Letters sit about ${s.baselineDriftPx} px from the baseline on average.`)
-  if (s.sizeVariationPct !== null) pen('size', s.sizeVariationPct < 60 ? 'g' : s.sizeVariationPct < 90 ? 'a' : 'r', `Letter height varies by ${s.sizeVariationPct}%.`)
-  if (s.spacingVariationPct !== null) pen('spacing', s.spacingVariationPct < 100 ? 'g' : s.spacingVariationPct < 160 ? 'a' : 'r', `Gaps between letters vary by ${s.spacingVariationPct}%.`)
+  if (s.baselinePct !== null) {
+    const extra = [s.floating ? `${s.floating} float above it` : '', s.sunk ? `${s.sunk} drop below it` : ''].filter(Boolean).join(', ')
+    pen('baseline', s.baselinePct >= 80 ? 'g' : s.baselinePct >= 60 ? 'a' : 'r', `${s.baselinePct}% of letters sit on the baseline${extra ? `; ${extra}` : ''}.`)
+  }
+  if (s.heightPct !== null)
+    pen('size', s.heightPct >= 70 ? 'g' : s.heightPct >= 50 ? 'a' : 'r', `${s.heightPct}% of letters reach the right guide line (middle line for small letters, top line for tall ones).`)
+  if (s.spacingVariationPct !== null)
+    pen('spacing', s.spacingVariationPct < 60 ? 'g' : s.spacingVariationPct < 100 ? 'a' : 'r', `Gaps between letters vary by ${s.spacingVariationPct}%.`)
+  pen('writing box', s.offLinePct < 5 ? 'g' : s.offLinePct < 15 ? 'a' : 'r', `${100 - s.offLinePct}% of the pen stayed inside the writing boxes.`)
+  if (def.id === 'dictation') {
+    const want = def.words!.length
+    pen('lines used', s.rowsUsed >= want ? 'g' : 'a', `Writing is on ${s.rowsUsed} of the ${want} numbered lines.`)
+  }
   if (s.reachedEdge) pen('overflow', 'a', 'Writing ran right to the edge of the page.')
   return rows
 }
@@ -56,22 +70,77 @@ function asked(def: TaskDef): string {
   return `Trace the ${def.shape}`
 }
 
-export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: AiAssessment | null): TaskDetail[] {
+export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: AiAssessment | null, age: number, demo = false): TaskDetail[] {
   return results.map((r, i) => {
     const def = tasks.find((t) => t.id === r.taskId)!
     const rep = ai?.taskReports?.[r.taskId]
     const pen = measuredRows(def, r)
-    const aiRows: DetailRow[] = (rep?.findings ?? []).map((f) => ({ kind: f.kind, l: fromAi(f.level), text: f.text, src: 'ai' as const }))
+    const checks: DetailRow[] = []
+    const chk = (kind: string, l: Lv, text: string) => checks.push({ kind, l, text, src: 'check' })
+    let facts: string | undefined
+    let letters: LetterCheck | undefined
+    let copy: CopyCheck | undefined
+    let dictation: DictationCheck | undefined
+
+    if (def.id === 'letters' && def.expectedLetters) {
+      letters = checkLetters(def.expectedLetters, rep, age) ?? undefined
+      if (letters) {
+        const got = def.expectedLetters.length - letters.missing.length
+        facts = `${got} of ${def.expectedLetters.length} letters written`
+        chk('missing', letters.missing.length ? (letters.missing.length / def.expectedLetters.length <= 0.15 ? 'a' : 'r') : 'g',
+          letters.missing.length ? `${list(letters.missing)} not written.` : 'None. Every letter was written.')
+        if (letters.unreadable) chk('unreadable', 'a', `${letters.unreadable} letter shape${letters.unreadable > 1 ? 's' : ''} could not be read.`)
+        chk('reversed', letters.flipped.length ? (age >= 8 ? (letters.flipped.length >= 3 ? 'r' : 'a') : 'g') : 'g',
+          letters.flipped.length ? `${list(letters.flipped)} written the wrong way round.${age < 8 ? ' (Common at this age.)' : ''}` : 'None written the wrong way round.')
+        if (letters.misshapen.length) chk('misshapen', 'a', `${list(letters.misshapen)} hard to recognise or badly formed.`)
+        chk('order', letters.outOfOrder >= 3 ? 'a' : 'g', letters.outOfOrder ? `${letters.outOfOrder} letter${letters.outOfOrder > 1 ? 's' : ''} written out of order.` : 'Letters are in the right order.')
+      }
+    }
+    if (def.id === 'copy' && def.sentence) {
+      copy = checkCopy(def.sentence, rep) ?? undefined
+      if (copy) {
+        facts = `${copy.correct} of ${copy.total} words copied correctly`
+        const wrong = copy.ops.filter((o) => o.kind === 'wrong').map((o) => `“${o.expected}” → “${o.written}”`)
+        const missing = copy.ops.filter((o) => o.kind === 'missing').map((o) => `“${o.expected}”`)
+        const extra = copy.ops.filter((o) => o.kind === 'extra').map((o) => `“${o.written}”`)
+        chk('copying', copy.level, copy.correct === copy.total && !extra.length ? 'The sentence was copied word for word.' : [
+          wrong.length ? `Changed: ${list(wrong)}` : '', missing.length ? `Left out: ${list(missing)}` : '', extra.length ? `Added: ${list(extra)}` : '',
+        ].filter(Boolean).join('. ') + '.')
+      }
+      if (rep?.flipped?.length) chk('reversed', age >= 8 ? 'a' : 'g', `${list(rep.flipped)} written the wrong way round.`)
+    }
+    if (def.id === 'dictation' && def.words) {
+      dictation = checkDictation(def.words, rep) ?? undefined
+      if (dictation) {
+        facts = `${dictation.correct} of ${dictation.total} words spelled correctly`
+        const wrong = dictation.words.filter((w) => !w.correct).map((w) => (w.written ? `“${w.expected}” written as “${w.written}”` : `“${w.expected}” not written`))
+        chk('spelling', dictation.level, wrong.length ? `${list(wrong)}.` : 'Every word was spelled correctly.')
+      }
+      if (rep?.flipped?.length) chk('reversed', age >= 8 ? 'a' : 'g', `${list(rep.flipped)} written the wrong way round.`)
+    }
+
+    // AI notes, minus anything the checks above already count
+    // (in demo mode the AI text is made up, so its notes are not shown next to real measurements;
+    // shakiness always comes from the pen data, which measures tremor better than a picture can)
+    const aiRows: DetailRow[] = (demo ? [] : rep?.findings ?? [])
+      .filter((f) => !/shak|wobbl|tremor/i.test(f.kind))
+      .filter((f) => !(def.id === 'letters' && /missing/i.test(f.kind)))
+      .filter((f) => !(def.id === 'dictation' && /spelling/i.test(f.kind)))
+      .filter((f) => !(def.id === 'copy' && /spelling|copying/i.test(f.kind)))
+      .filter((f) => !(rep?.flipped && /flip|revers/i.test(f.kind)))
+      .filter((f) => !(def.id === 'letters' && rep?.misshapen?.length && /misshap|formation/i.test(f.kind)))
+      .map((f) => ({ kind: f.kind, l: fromAi(f.level), text: f.text, src: 'ai' as const }))
+
+    // the task's rating can never be milder than its own checks (tracing also respects the pen accuracy)
+    let l: Lv = rep ? fromAi(rep.level) : lvOf(pen)
+    l = worse(l, lvOf(checks))
+    if (def.id === 'tracing') l = worse(l, lvOf(pen.filter((p) => p.kind !== 'shakiness')))
+
     return {
-      n: i + 1,
-      def,
-      r,
-      l: rep ? fromAi(rep.level) : worst(pen.map((p) => p.l)),
+      n: i + 1, def, r, l,
       headline: rep?.headline ?? 'Pen measurements only; no AI review for this task.',
-      asked: asked(def),
-      written: rep?.written,
-      words: rep?.words,
-      rows: [...aiRows, ...pen],
+      facts, asked: asked(def), letters, copy, dictation, written: rep?.written,
+      rows: [...checks, ...aiRows, ...pen],
     }
   })
 }

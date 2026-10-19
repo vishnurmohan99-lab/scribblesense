@@ -15,7 +15,10 @@ export interface TaskDef {
   speakText: string
   /** sent to the AI so it knows what was asked */
   aiInstruction: string
+  /** letters and copy count towards writing speed and pauses (dictation includes listening time) */
   countsLetters: boolean
+  /** letters task: the letters the child was asked to write */
+  expectedLetters?: string[]
   sentence?: string
   words?: string[]
   shape?: string
@@ -23,14 +26,24 @@ export interface TaskDef {
 }
 
 /** The four exercises of the design, adapted to the child's age. */
+const range = (a: string, b: string) => Array.from({ length: b.charCodeAt(0) - a.charCodeAt(0) + 1 }, (_, i) => String.fromCharCode(a.charCodeAt(0) + i))
+
+/** Matches the age bands of the design config: a to f (6-7), a to z (8-9), a to z then A to Z (10-12). */
+export function expectedLettersFor(age: number): string[] {
+  if (age <= 7) return range('a', 'f')
+  if (age <= 9) return range('a', 'z')
+  return [...range('a', 'z'), ...range('A', 'Z')]
+}
+
 export function buildTasks(age: number): TaskDef[] {
   const c = cfgFor(age)
+  const letters = expectedLettersFor(age)
   return [
     {
       key: 't1', id: 'letters', label: 'Letters', sub: 'Letters',
       prompt: c.t1, speakText: c.t1,
-      aiInstruction: `Letters from memory on lined paper: "${c.t1}".`,
-      countsLetters: true,
+      aiInstruction: `Letters from memory on lined paper: "${c.t1}". Expected letters, in order: ${letters.join(' ')}.`,
+      countsLetters: true, expectedLetters: letters,
     },
     {
       key: 't2', id: 'copy', label: 'Copy', sub: 'Copy',
@@ -44,7 +57,7 @@ export function buildTasks(age: number): TaskDef[] {
       prompt: 'Tap the speaker. Write the word.', words: c.words,
       speakText: 'Tap the speaker to hear a word, then write it.',
       aiInstruction: `Dictation: the child heard 5 words and wrote them on the numbered lines, in this order: ${c.words.join(', ')}.`,
-      countsLetters: true,
+      countsLetters: false,
     },
     {
       key: 't4', id: 'tracing', label: 'Tracing', sub: 'Tracing',

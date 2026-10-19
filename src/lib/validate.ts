@@ -58,6 +58,10 @@ export function validateAssessment(raw: unknown): AiAssessment | null {
 
 const TASK_IDS = ['letters', 'copy', 'dictation', 'tracing']
 
+/** a list of single letters (or very short strings) such as ["b", "d"] */
+const shortList = (v: unknown): string[] | null =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim().slice(0, 4)).slice(0, 60) : null
+
 /** Per-task findings are optional: anything malformed is dropped rather than failing the whole result. */
 function cleanReports(raw: unknown): Record<string, unknown> | null {
   if (!isObj(raw)) return null
@@ -72,12 +76,18 @@ function cleanReports(raw: unknown): Record<string, unknown> | null {
       .filter((f): f is { kind: string; level: Level; text: string } => !!f && !!f.kind && !!f.text)
       .slice(0, 8)
     const rep: Record<string, unknown> = { level: r.level, headline, findings }
-    const written = str(r.written, 120)
+    const written = str(r.written, 200)
     if (written) rep.written = written
+    const read = str(r.read, 400)
+    if (read) rep.read = read
+    const flipped = shortList(r.flipped)
+    if (flipped) rep.flipped = flipped
+    const misshapen = shortList(r.misshapen)
+    if (misshapen) rep.misshapen = misshapen
     if (Array.isArray(r.words)) {
       rep.words = r.words
-        .map((w) => (isObj(w) ? { expected: str(w.expected, 24), written: typeof w.written === 'string' ? w.written.trim().slice(0, 24) : '', correct: w.correct === true } : null))
-        .filter((w): w is { expected: string; written: string; correct: boolean } => !!w && !!w.expected)
+        .map((w) => (isObj(w) ? { expected: str(w.expected, 24), written: typeof w.written === 'string' ? w.written.trim().slice(0, 30) : '' } : null))
+        .filter((w): w is { expected: string; written: string } => !!w && !!w.expected)
         .slice(0, 8)
     }
     out[id] = rep

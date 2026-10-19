@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Banner } from '../components/Banner'
 import { Modal, btnGhost, btnPrimary } from '../components/Modal'
-import { LV, buildAssessment, buildCards, overallScore, overallView, type Lv } from '../lib/cards'
+import { LV, buildAssessment, buildCards, overallScore, overallView, reconcileCards, type Lv } from '../lib/cards'
 import { caption, highlights } from '../lib/highlights'
 import { downloadPdf } from '../lib/pdf'
 import { buildTaskDetails } from '../lib/taskDetails'
+import type { TileState } from '../lib/checks'
 import type { AggregateMetrics } from '../lib/metrics'
 import type { TaskDef } from '../lib/tasks'
 import type { AiAssessment, ChildInfo, TaskResult } from '../types'
@@ -26,6 +27,19 @@ interface Props {
   aiMissing: boolean
   aiStatus: 'running' | 'done' | 'error'
   onRetryAi: () => void
+}
+
+const TILE: Record<TileState, { label: string; bg: string; bd: string; ink: string; mark: string }> = {
+  ok: { label: 'written', bg: '#E4F4E8', bd: '#3F9D62', ink: '#1E5A33', mark: '' },
+  missing: { label: 'not found', bg: '#FBE6E3', bd: '#D6493F', ink: '#8A2A22', mark: '' },
+  flipped: { label: 'wrong way round', bg: '#FBF1D6', bd: '#D9A441', ink: '#5C4410', mark: '↺' },
+  misshapen: { label: 'badly formed', bg: '#FBF1D6', bd: '#D9A441', ink: '#5C4410', mark: '~' },
+}
+const WORD_STYLE: Record<'ok' | 'wrong' | 'missing' | 'extra', React.CSSProperties> = {
+  ok: { background: '#E4F4E8', color: '#1E5A33' },
+  wrong: { background: '#FBE6E3', color: '#8A2A22' },
+  missing: { background: '#FBE6E3', color: '#8A2A22' },
+  extra: { background: '#FBF1D6', color: '#5C4410' },
 }
 
 const fmtDur = (s: number) => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`
@@ -64,13 +78,23 @@ export function ResultsScreen(p: Props) {
   const tracingTask = p.tasks.find((t) => t.key === 't4')!
   const tracing = p.results.find((r) => r.taskId === 'tracing')?.trace
 
-  const cards = useMemo(() => buildCards(p.ai, p.agg, tracing, tracingTask.shape ?? 'shape', p.aiMissing), [p.ai, p.agg, tracing, tracingTask.shape, p.aiMissing])
-  const ov = overallView(p.ai, name, p.aiMissing)
+  // per-task detail first: its checks can make the skill cards and the verdict stricter
+  const details = useMemo(() => buildTaskDetails(p.tasks, p.results, p.ai, p.child.age, p.demo), [p.tasks, p.results, p.ai, p.child.age, p.demo])
+  const cards = useMemo(() => {
+    const raw = buildCards(p.ai, p.agg, tracing, tracingTask.shape ?? 'shape', p.aiMissing)
+    const flipped = new Set<string>()
+    for (const d of details) {
+      d.letters?.flipped.forEach((c) => flipped.add(c))
+      p.ai?.taskReports?.[d.r.taskId]?.flipped?.forEach((c) => flipped.add(c))
+    }
+    const dictation = details.find((d) => d.dictation)?.dictation
+    return reconcileCards(raw, { dictation, flipped: [...flipped], age: p.child.age })
+  }, [p.ai, p.agg, tracing, tracingTask.shape, p.aiMissing, details, p.child.age])
+  const ov = overallView(p.ai, name, p.aiMissing, cards)
   const O = LV[ov.l]
-  const score = overallScore(p.ai, cards)
-  const asmt = useMemo(() => buildAssessment(p.ai, cards, ov.l), [p.ai, cards, ov.l])
+  const score = overallScore(p.ai, cards, ov.l)
+  const asmt = useMemo(() => buildAssessment(p.ai, cards, ov.l, ov.adjusted), [p.ai, cards, ov.l, ov.adjusted])
   const A = LV[asmt.l]
-  const details = useMemo(() => buildTaskDetails(p.tasks, p.results, p.ai), [p.tasks, p.results, p.ai])
   const counts = (['g', 'a', 'r'] as Lv[]).map((l) => ({ l, n: cards.filter((c) => c.l === l).length, t: LV[l].rate }))
 
   async function save() {
@@ -88,8 +112,9 @@ export function ResultsScreen(p: Props) {
         cards, agg: p.agg, demo: p.demo, tips: p.ai?.tips ?? [],
         samples: [],
         details: details.map((d) => ({
-          title: `Task ${d.n}: ${d.def.label}`, l: d.l, headline: d.headline, asked: d.asked, written: d.written,
-          words: d.words, lines: d.rows.map((x) => `${x.kind}: ${x.text}${x.src === 'pen' ? ' (measured)' : ''}`),
+          title: `Task ${d.n}: ${d.def.label}`, l: d.l, headline: d.facts ? `${d.headline} (${d.facts})` : d.headline, asked: d.asked,
+          written: d.written, words: d.dictation?.words,
+          lines: d.rows.map((x) => `${x.kind}: ${x.text}${x.src === 'pen' ? ' (measured)' : x.src === 'check' ? ' (checked)' : ''}`),
           image: d.r.blob,
         })),
       })
@@ -97,7 +122,7 @@ export function ResultsScreen(p: Props) {
     } catch { setMsg("Couldn't make the PDF. Please try again.") }
   }
 
-  const srcLabel = (s: 'ai' | 'pen') => (s === 'pen' ? 'Measured from pen data' : p.demo ? 'Example (demo mode)' : 'AI review of the images')
+  const srcLabel = (s: 'ai' | 'pen' | 'check') => (s === 'pen' ? 'Measured from pen data' : p.demo ? 'Example (demo mode)' : 'AI review of the images')
 
   return (
     <div className="absolute inset-0">
@@ -228,14 +253,44 @@ export function ResultsScreen(p: Props) {
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="text-[17px] font-bold leading-snug">{d.headline}</div>
-                    {d.written && (
-                      <div className="rounded-xl bg-[#FFF6FA] px-3 py-1 text-[16px]"><span className="text-ink">Written: </span><span className="font-hand text-[22px]">“{d.written}”</span></div>
+                    {d.facts && <div className="self-start rounded-xl px-3 py-1 text-[16px] font-bold" style={{ background: L.tint, color: L.ink }}>{d.facts}</div>}
+                    {d.letters && (
+                      <div className="flex flex-col gap-1">
+                        <div className="flex flex-wrap gap-[5px]">
+                          {d.letters.tiles.map((t, i) => {
+                            const st = TILE[t.state]
+                            return (
+                              <div key={i} title={st.label} className="relative flex h-[30px] w-[26px] items-center justify-center rounded-md font-hand text-[20px] leading-none"
+                                style={{ background: st.bg, color: st.ink, border: `2px solid ${st.bd}`, textDecoration: t.state === 'missing' ? 'line-through' : 'none' }}>
+                                {t.ch}
+                                {st.mark && <span className="absolute -right-1 -top-2 text-[11px] font-bold">{st.mark}</span>}
+                              </div>
+                            )
+                          })}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 text-[12px] text-ink">
+                          {(['ok', 'missing', 'flipped', 'misshapen'] as TileState[]).map((k) => <span key={k}><span style={{ color: TILE[k].bd }}>■</span> {TILE[k].label}</span>)}
+                        </div>
+                        <div className="text-[14px] text-ink">Read as: <span className="font-hand text-[19px] text-[#1d1a2b]">{d.letters.read.join(' ') || '–'}</span></div>
+                      </div>
                     )}
-                    {d.words && (
-                      <div className="flex flex-wrap gap-2">
-                        {d.words.map((w, i) => (
-                          <div key={i} className="rounded-xl px-3 py-1 text-[15px] font-bold" style={{ background: w.correct ? LV.g.tint : LV.r.tint, color: w.correct ? LV.g.ink : LV.r.ink }}>
-                            {w.correct ? '✓' : '✗'} {w.expected}{w.correct ? '' : ` → ${w.written || '(missing)'}`}
+                    {d.copy && (
+                      <div className="flex flex-col gap-1">
+                        <div className="rounded-xl bg-[#FFF6FA] px-3 py-1 text-[15px]"><span className="text-ink">Child wrote: </span><span className="font-hand text-[21px]">“{d.written}”</span></div>
+                        <div className="flex flex-wrap gap-[6px]">
+                          {d.copy.ops.map((o, i) => (
+                            <div key={i} className="rounded-xl px-[10px] py-[3px] text-[14px] font-bold" style={WORD_STYLE[o.kind]}>
+                              {o.kind === 'ok' ? `✓ ${o.expected}` : o.kind === 'wrong' ? `✗ ${o.expected} → ${o.written}` : o.kind === 'missing' ? `✗ ${o.expected} (left out)` : `+ ${o.written} (extra)`}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {d.dictation && (
+                      <div className="flex flex-wrap gap-[6px]">
+                        {d.dictation.words.map((w, i) => (
+                          <div key={i} className="rounded-xl px-[10px] py-[3px] text-[14px] font-bold" style={WORD_STYLE[w.correct ? 'ok' : 'wrong']}>
+                            {w.correct ? `✓ ${w.expected}` : `✗ ${w.expected} → ${w.written || '(not written)'}`}
                           </div>
                         ))}
                       </div>
@@ -246,7 +301,7 @@ export function ResultsScreen(p: Props) {
                         return (
                           <div key={i} className="flex items-start gap-2 text-[15px] leading-snug">
                             <span className="mt-[1px] w-4 flex-none text-center" style={{ color: XL.dot }}>{XL.sym}</span>
-                            <span><span className="font-bold capitalize">{x.kind}:</span> {x.text}{x.src === 'pen' && <span className="ml-1 text-[12px] text-ink">(measured)</span>}</span>
+                            <span><span className="font-bold">{x.kind.charAt(0).toUpperCase() + x.kind.slice(1)}:</span> {x.text}{x.src !== 'ai' && <span className="ml-1 text-[12px] text-ink">({x.src === 'pen' ? 'measured' : 'checked'})</span>}</span>
                           </div>
                         )
                       })}

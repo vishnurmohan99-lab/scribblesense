@@ -37,21 +37,22 @@ Reply with STRICT JSON ONLY, no markdown, no commentary, exactly this shape:
  "tips": [{"title": "short", "detail": "one practical practice idea"}],
  "sampleNotes": {"<taskId>": "very short note (max 8 words) for each task"},
  "taskReports": {
-   "letters": {"level": "good|watch|concern", "headline": "one sentence", "findings": [{"kind": "missing|misshapen|flipped|shaky|alignment|size|spacing", "level": "good|watch|concern", "text": "short, name the actual letters"}]},
-   "copy": {"level": "...", "headline": "...", "written": "what the child wrote, as you read it", "findings": [{"kind": "spelling|flipped|overflow|alignment|spacing|size|shaky", "level": "...", "text": "..."}]},
-   "dictation": {"level": "...", "headline": "...", "words": [{"expected": "word", "written": "what you read", "correct": true}], "findings": [{"kind": "spelling|alignment|structure|flipped|spacing|shaky", "level": "...", "text": "..."}]},
+   "letters": {"level": "good|watch|concern", "headline": "one sentence", "read": "a b c ? e", "flipped": ["b"], "misshapen": ["g"], "findings": [{"kind": "shaky|alignment|size|spacing", "level": "good|watch|concern", "text": "short, name the actual letters"}]},
+   "copy": {"level": "...", "headline": "...", "written": "exactly what the child wrote", "flipped": [], "findings": [{"kind": "overflow|alignment|spacing|size|shaky|capitals", "level": "...", "text": "..."}]},
+   "dictation": {"level": "...", "headline": "...", "words": [{"expected": "word", "written": "what the child wrote for it"}], "flipped": [], "findings": [{"kind": "alignment|structure|spacing|shaky", "level": "...", "text": "..."}]},
    "tracing": {"level": "...", "headline": "...", "findings": [{"kind": "accuracy|corners|closure|overshoot|shaky", "level": "...", "text": "..."}]}
  }
 }
 Every "score" is an integer from 0 to 100 where higher is better: "good" = 75-100, "watch" = 45-74, "concern" = 0-44. The overall "score" is your overall impression of the writing on the same scale and must agree with the overall level (Typical 75+, Some areas to watch 45-74, Recommend specialist review under 45).
 "assessment" turns the result into advice for the adult and must agree with the overall level: Typical -> risk "Low concern", referral "No professional evaluation needed now"; Some areas to watch -> "Some concern", referral "Monitor, evaluation if it continues"; Recommend specialist review -> "Higher concern", referral "Professional evaluation recommended". "nextSteps" says concretely what to do next (practice, when to re-screen, who to ask such as the class teacher, doctor, occupational therapist or educational psychologist). Never state or imply a diagnosis; do not name dysgraphia, dyslexia or dyspraxia as a conclusion.
 "tips" must contain 2 or 3 items. The tracing sample mainly informs "stayingOnLine" and "letterFormation" (pencil control).
-For "taskReports" look closely at EACH image and be specific; always name the real letters or words. Give one finding for every check listed for that task (level "good" with a short text when nothing is wrong), at most 7 findings per task:
-- letters: compare against the expected letters in the task text. List missing letters, misshapen or open letters (e.g. a, g, e), flipped or mirrored letters (b/d, p/q, s, z, n), shaky or wobbly lines, whether letters sit on the line, and uneven sizes or spacing.
-- copy: read the sentence the child wrote into "written" and compare it with the sentence to copy. Report wrong, missing or extra words and letters, flipped letters, whether the writing ran past the end of the line or off the page (overflow), baseline alignment, spacing between words, and shakiness.
-- dictation: the words were dictated in the order given in the task text, one per numbered row. For each expected word give what you read in "written" and whether it is correct. Also report alignment to the rows, letter structure and flipped letters. If a word is missing, use an empty string for "written".
-- tracing: say how accurately the child followed the shape for their age, whether corners were rounded or overshot, whether the shape was closed, and shakiness. Use traceOnLinePct and traceCoveredPct.
-The "measured" field in each task's metrics comes from software on the pen data (offLinePct = % of pen points that left the writing row or line; baselineDriftPx; sizeVariationPct; spacingVariationPct; shakiness); use it together with what you see.`
+For "taskReports" your main job is to READ each image accurately and literally. The app itself compares your reading with what the child was asked to write, so it counts missing letters and right or wrong words: do NOT count them yourself and do NOT correct the child's spelling. A letter that is mirrored or turned round counts as the letter the child meant (write a backwards b as "b") and is listed in "flipped" instead.
+- letters: in "read" list every letter you can make out, in the order it was written, separated by spaces; write "?" for a shape you cannot read. List mirrored letters in "flipped" and badly formed letters in "misshapen". Findings cover shakiness, sitting on the line, size and spacing.
+- copy: in "written" put exactly what the child wrote, word for word, keeping misspellings, missing words and extra words. Findings cover writing that runs past the end of the line or off the page (overflow), baseline alignment, word spacing, letter size, capital letters and shakiness.
+- dictation: for each dictated word (order given in the task text, one per numbered row) give what the child wrote for it in "written", keeping their spelling; use "" if nothing was written for that word. Findings cover alignment to the numbered rows, letter structure, spacing and shakiness.
+- tracing: findings on how accurately the child followed the shape for their age, rounded or overshot corners, whether the shape was closed, and shakiness. Use traceOnLinePct and traceCoveredPct.
+Give one finding for every check listed for a task (level "good" with a short text when nothing is wrong), at most 6 findings per task, and always name the real letters or words. Your skill ratings and the overall level must agree with what you read: for example, if most dictated words are misspelled, "spelling" cannot be "good"; if letters are often mirrored after age 7, "letterReversals" cannot be "good".
+The "measured" field in each task's metrics comes from software on the pen data (offLinePct = % of pen points outside the writing box; baselinePct = % of letters sitting on the baseline, floating/sunk = letters above/below it; heightPct = % of letters reaching the right guide line; spacingVariationPct; shakiness); use it together with what you see.`
 
 // ---- validation (keep in sync with src/lib/validate.ts) ----
 // deno-lint-ignore no-explicit-any
@@ -59,21 +60,25 @@ type Any = any
 const isObj = (v: Any) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: Any, max = 400) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 
+// why the last reply was rejected (logged, and told to the model on the retry)
+let why = ''
+const fail = (reason: string) => { why = reason; return null }
+
 function validate(raw: Any): Any | null {
-  if (!isObj(raw)) return null
+  if (!isObj(raw)) return fail('reply is not a JSON object')
   const out: Any = {}
   for (const k of KEYS) {
     const v = raw[k]
-    if (!isObj(v) || !LEVELS.includes(v.level)) return null
+    if (!isObj(v) || !LEVELS.includes(v.level)) return fail(`"${k}" needs a level of good, watch or concern`)
     const e = str(v.explanation)
-    if (!e) return null
+    if (!e) return fail(`"${k}" needs an explanation`)
     const sc = score(v.score)
     out[k] = { level: v.level, explanation: e, ...(sc !== undefined ? { score: sc } : {}) }
   }
   const o = raw.overall
-  if (!isObj(o) || !OVERALL.includes(o.level)) return null
+  if (!isObj(o) || !OVERALL.includes(o.level)) return fail('"overall.level" must be Typical, Some areas to watch or Recommend specialist review')
   const summary = str(o.summary, 800)
-  if (!summary) return null
+  if (!summary) return fail('"overall.summary" is missing')
   const osc = score(o.score)
   out.overall = { level: o.level, summary, ...(osc !== undefined ? { score: osc } : {}) }
   const a = raw.assessment
@@ -82,12 +87,12 @@ function validate(raw: Any): Any | null {
     const nextSteps = str(a.nextSteps, 320)
     if (referral && nextSteps) out.assessment = { risk: a.risk, referral, nextSteps }
   }
-  if (!Array.isArray(raw.tips)) return null
+  if (!Array.isArray(raw.tips)) return fail('"tips" must be a list')
   const tips = raw.tips
     .map((t: Any) => (isObj(t) ? { title: str(t.title, 80), detail: str(t.detail, 400) } : null))
     .filter((t: Any) => t && t.title && t.detail)
     .slice(0, 3)
-  if (tips.length < 2) return null
+  if (tips.length < 2) return fail('"tips" needs 2 or 3 items with a title and detail')
   out.tips = tips
   const reports = cleanReports(raw.taskReports)
   if (reports) out.taskReports = reports
@@ -103,6 +108,10 @@ function validate(raw: Any): Any | null {
 
 const TASK_IDS = ['letters', 'copy', 'dictation', 'tracing']
 
+// a list of single letters (or very short strings) such as ["b", "d"]
+const shortList = (v: Any): string[] | null =>
+  Array.isArray(v) ? v.filter((x: Any) => typeof x === 'string' && x.trim()).map((x: string) => x.trim().slice(0, 4)).slice(0, 60) : null
+
 // Per-task findings are optional: anything malformed is dropped rather than failing the whole result.
 function cleanReports(raw: Any): Any | null {
   if (!isObj(raw)) return null
@@ -117,11 +126,17 @@ function cleanReports(raw: Any): Any | null {
       .filter((f: Any) => f && f.kind && f.text)
       .slice(0, 8)
     const rep: Any = { level: r.level, headline, findings }
-    const written = str(r.written, 120)
+    const written = str(r.written, 200)
     if (written) rep.written = written
+    const read = str(r.read, 400)
+    if (read) rep.read = read
+    const flipped = shortList(r.flipped)
+    if (flipped) rep.flipped = flipped
+    const misshapen = shortList(r.misshapen)
+    if (misshapen) rep.misshapen = misshapen
     if (Array.isArray(r.words)) {
       rep.words = r.words
-        .map((w: Any) => (isObj(w) ? { expected: str(w.expected, 24), written: typeof w.written === 'string' ? w.written.trim().slice(0, 24) : '', correct: w.correct === true } : null))
+        .map((w: Any) => (isObj(w) ? { expected: str(w.expected, 24), written: typeof w.written === 'string' ? w.written.trim().slice(0, 30) : '' } : null))
         .filter((w: Any) => w && w.expected)
         .slice(0, 8)
     }
@@ -238,12 +253,13 @@ Deno.serve(async (req) => {
       if (Date.now() > deadline) break
       const msgs = attempt === 0
         ? messages
-        : [...messages, { role: 'user', content: 'Your last reply was not valid. Reply again with STRICT JSON ONLY in exactly the requested shape.' }]
+        : [...messages, { role: 'user', content: `A previous reply was rejected because ${why || 'it was not valid'}. Reply again with STRICT JSON ONLY in exactly the requested shape.` }]
       try {
         const text = await callModel(msgs, apiKey, plan[attempt])
-        const result = validate(extractJson(text))
+        const parsed = extractJson(text)
+        const result = parsed ? validate(parsed) : fail('reply was not valid JSON (it may have been cut off)')
         if (result) return json({ result, model: plan[attempt] })
-        console.error('model reply was not valid JSON of the right shape', attempt, plan[attempt], text.slice(0, 200))
+        console.error('model reply rejected', attempt, plan[attempt], why, text.slice(0, 120))
       } catch (e) {
         console.error('model call failed', attempt, plan[attempt], (e as Error).message)
         await new Promise((r) => setTimeout(r, 1500))

@@ -1,59 +1,48 @@
 import type { Metrics, Stroke, TaskStats } from '../types'
-import { ROW_H, ROW_TOP } from './highlights'
-
-const med = (a: number[]) => {
-  const s = a.slice().sort((x, y) => x - y)
-  return s.length ? s[Math.floor(s.length / 2)] : 0
-}
-const mean = (a: number[]) => (a.length ? a.reduce((p, c) => p + c, 0) / a.length : 0)
-const sd = (a: number[]) => {
-  if (a.length < 2) return 0
-  const m = mean(a)
-  return Math.sqrt(mean(a.map((v) => (v - m) ** 2)))
-}
+import { isLetterSized, mean, median, sd, segmentGlyphs } from './glyphs'
 
 export function shakinessOf(steadiness: number): TaskStats['shakiness'] {
   return steadiness >= 85 ? 'steady' : steadiness >= 72 ? 'slightly shaky' : 'shaky'
 }
 
 /**
- * Task-level measures from the pen data. `lined` tasks (letters, copy, dictation) are checked against
- * the writing rows; the tracing task is checked against the guide line instead.
+ * Task-level measures from the pen data. `lined` tasks (letters, copy, dictation) are judged against the
+ * guide lines of each writing card; the tracing task is judged against its outline instead.
  */
-export function computeTaskStats(strokes: Stroke[], w: number, metrics: Metrics, lined: boolean, offPctTrace?: number): TaskStats {
-  const base = {
-    glyphs: metrics.lettersEstimate,
-    steadiness: metrics.steadiness,
-    shakiness: shakinessOf(metrics.steadiness),
-  }
-  const pts = strokes.flatMap((s) => s.pts)
+export function computeTaskStats(strokes: Stroke[], w: number, metrics: Metrics, lined: boolean, offPctTrace?: number, hasWords = true): TaskStats {
+  const base = { steadiness: metrics.steadiness, shakiness: shakinessOf(metrics.steadiness) }
   if (!lined) {
-    return { ...base, offLinePct: offPctTrace ?? 0, baselineDriftPx: null, sizeVariationPct: null, spacingVariationPct: null, reachedEdge: false }
+    return {
+      ...base, glyphs: 0, offLinePct: offPctTrace ?? 0, baselinePct: null, floating: 0, sunk: 0,
+      heightPct: null, spacingVariationPct: null, rowsUsed: 0, reachedEdge: false,
+    }
   }
-  const bbs = strokes
-    .filter((s) => s.pts.length)
-    .map((s) => {
-      const xs = s.pts.map((p) => p.x)
-      const ys = s.pts.map((p) => p.y)
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
-      const row = Math.max(0, Math.min(4, Math.floor(((y0 + y1) / 2 - ROW_TOP) / ROW_H)))
-      return { x0, x1, w: x1 - x0, h: y1 - y0, row, off: ROW_TOP + row * ROW_H + 72 - y1 }
-    })
-  const big = bbs.filter((b) => b.w + b.h > 12)
-  const heights = big.map((b) => b.h)
-  const offs = big.map((b) => b.off)
+  const all = segmentGlyphs(strokes)
+  const letters = all.filter(isLetterSized)
+  const pts = strokes.flatMap((s) => s.pts)
+  const pct = (n: number) => Math.round((n / letters.length) * 100)
+
+  // gaps between neighbouring letters; very wide gaps are word spaces and are left out
   const gaps: number[] = []
   for (let r = 0; r < 5; r++) {
-    const row = bbs.filter((b) => b.row === r).sort((a, b) => a.x0 - b.x0)
+    const row = letters.filter((g) => g.row === r).sort((a, b) => a.x0 - b.x0)
     for (let i = 1; i < row.length; i++) gaps.push(Math.max(0, row[i].x0 - row[i - 1].x1))
   }
-  const offCount = pts.filter((p) => p.off).length
+  // in sentences and words, very wide gaps are word spaces; the alphabet task has no words, so every gap counts
+  const wordGap = Math.max(16, 0.7 * median(letters.map((g) => g.h)))
+  const letterGaps = hasWords ? gaps.filter((g) => g < wordGap) : gaps
+  const useGaps = letterGaps.length >= 5 ? letterGaps : gaps
+
   return {
     ...base,
-    offLinePct: pts.length ? Math.round((offCount / pts.length) * 100) : 0,
-    baselineDriftPx: big.length > 5 ? Math.round(med(offs.map((o) => Math.abs(o - med(offs))))) : null,
-    sizeVariationPct: heights.length > 5 ? Math.round((sd(heights) / (mean(heights) || 1)) * 100) : null,
-    spacingVariationPct: gaps.length > 7 ? Math.round((sd(gaps) / (mean(gaps) || 1)) * 100) : null,
-    reachedEdge: bbs.some((b) => b.x1 > w - 16),
+    glyphs: letters.length,
+    offLinePct: pts.length ? Math.round((pts.filter((p) => p.off).length / pts.length) * 100) : 0,
+    baselinePct: letters.length >= 3 ? pct(letters.filter((g) => g.onBaseline).length) : null,
+    floating: letters.filter((g) => g.floating).length,
+    sunk: letters.filter((g) => g.sunk).length,
+    heightPct: letters.length >= 3 ? pct(letters.filter((g) => g.rightHeight).length) : null,
+    spacingVariationPct: useGaps.length >= 5 ? Math.round((sd(useGaps) / (mean(useGaps) || 1)) * 100) : null,
+    rowsUsed: new Set(all.map((g) => g.row)).size,
+    reachedEdge: all.some((g) => g.x1 > w - 16),
   }
 }
