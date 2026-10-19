@@ -137,7 +137,9 @@ const levelOfScore = (v: number): Lv => (v >= 75 ? 'g' : v >= 45 ? 'a' : 'r')
 export function overallScore(ai: AiAssessment | null, cards: Card[], l: Lv): number | null {
   const known = cards.filter((c) => c.score !== null)
   const avg = known.length ? Math.round(known.reduce((a, c) => a + (c.score as number), 0) / known.length) : null
-  const v = ai?.overall.score ?? avg
+  // without the AI there is no overall verdict, so no overall score either
+  if (!ai) return null
+  const v = ai.overall.score ?? avg
   return v === null || l === 'n' ? v : clamp(v, l)
 }
 

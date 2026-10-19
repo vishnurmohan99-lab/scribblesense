@@ -46,9 +46,9 @@ Reply with STRICT JSON ONLY, no markdown, no commentary, exactly this shape:
 Every "score" is an integer from 0 to 100 where higher is better: "good" = 75-100, "watch" = 45-74, "concern" = 0-44. The overall "score" is your overall impression of the writing on the same scale and must agree with the overall level (Typical 75+, Some areas to watch 45-74, Recommend specialist review under 45).
 "assessment" turns the result into advice for the adult and must agree with the overall level: Typical -> risk "Low concern", referral "No professional evaluation needed now"; Some areas to watch -> "Some concern", referral "Monitor, evaluation if it continues"; Recommend specialist review -> "Higher concern", referral "Professional evaluation recommended". "nextSteps" says concretely what to do next (practice, when to re-screen, who to ask such as the class teacher, doctor, occupational therapist or educational psychologist). Never state or imply a diagnosis; do not name dysgraphia, dyslexia or dyspraxia as a conclusion.
 "tips" must contain 2 or 3 items. The tracing sample mainly informs "stayingOnLine" and "letterFormation" (pencil control).
-For "taskReports" your main job is to READ each image accurately and literally. The app itself compares your reading with what the child was asked to write, so it counts missing letters and right or wrong words: do NOT count them yourself and do NOT correct the child's spelling. A letter that is mirrored or turned round counts as the letter the child meant (write a backwards b as "b") and is listed in "flipped" instead.
+For "taskReports" your main job is to READ each image accurately and literally. The app itself compares your reading with what the child was asked to write, so it counts missing letters and right or wrong words: do NOT count them yourself and do NOT correct the child's spelling. A letter that is mirrored or turned round counts as the letter the child meant and is listed in "flipped" instead. Children often mirror letters, so a mirrored s looks like a z, a mirrored b like a d, a mirrored p like a q and a turned-over n like a u: use the word and the expected answer to decide which letter was meant (for example "zat" for "sat" is s written backwards, so write "sat" and list "s" in "flipped"). Only report a different letter when the child really wrote a different letter.
 - letters: in "read" list every letter you can make out, in the order it was written, separated by spaces; write "?" for a shape you cannot read. List mirrored letters in "flipped" and badly formed letters in "misshapen". Findings cover shakiness, sitting on the line, size and spacing.
-- copy: in "written" put exactly what the child wrote, word for word, keeping misspellings, missing words and extra words. Findings cover writing that runs past the end of the line or off the page (overflow), baseline alignment, word spacing, letter size, capital letters and shakiness.
+- copy: in "written" put exactly what the child wrote, word for word, keeping misspellings, missing words and extra words. Join the letters of one word even if they are spread out; put a space only where the child left a clearly bigger gap between words. Findings cover writing that runs past the end of the line or off the page (overflow), baseline alignment, word spacing, letter size, capital letters and shakiness.
 - dictation: for each dictated word (order given in the task text, one per numbered row) give what the child wrote for it in "written", keeping their spelling; use "" if nothing was written for that word. Findings cover alignment to the numbered rows, letter structure, spacing and shakiness.
 - tracing: findings on how accurately the child followed the shape for their age, rounded or overshot corners, whether the shape was closed, and shakiness. Use traceOnLinePct and traceCoveredPct.
 Give one finding for every check listed for a task (level "good" with a short text when nothing is wrong), at most 6 findings per task, and always name the real letters or words. Your skill ratings and the overall level must agree with what you read: for example, if most dictated words are misspelled, "spelling" cannot be "good"; if letters are often mirrored after age 7, "letterReversals" cannot be "good".
@@ -154,8 +154,8 @@ function extractJson(text: string): Any | null {
 }
 
 // ---- the provider call: edit this function to switch provider ----
-async function callModel(messages: Any[], apiKey: string, model: string): Promise<string> {
-  const request = (withJsonMode: boolean) =>
+async function callModel(messages: Any[], apiKey: string, model: string, timeoutMs: number): Promise<string> {
+  const request = (withExtras: boolean) =>
     fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -167,15 +167,15 @@ async function callModel(messages: Any[], apiKey: string, model: string): Promis
         model,
         messages,
         temperature: 0.2,
-        // reasoning models spend part of this on thinking, so leave plenty of room
-        max_tokens: 6000,
-        ...(withJsonMode ? { response_format: { type: 'json_object' } } : {}),
+        // thinking counts towards max_tokens: keep it short so the JSON is never cut off
+        max_tokens: 10000,
+        ...(withExtras ? { response_format: { type: 'json_object' }, reasoning: { effort: 'low' } } : {}),
       }),
-      // slow models must not hold the request open: give up on this one and try the next
-      signal: AbortSignal.timeout(50_000),
+      // a slow model must not use up the whole time limit: give up on it and try the next
+      signal: AbortSignal.timeout(timeoutMs),
     })
   let res = await request(true)
-  // some models (notably free ones) reject JSON mode: try again without it
+  // some models reject JSON mode or the reasoning setting: try again without them
   if (res.status === 400) res = await request(false)
   if (!res.ok) throw new Error(`Provider error ${res.status}: ${(await res.text()).slice(0, 200)}`)
   const data = await res.json()
@@ -248,14 +248,16 @@ Deno.serve(async (req) => {
     const models = model.split(',').map((m) => m.trim()).filter(Boolean)
     // One model: try it twice. Several models: try each once, in order.
     const plan = models.length > 1 ? models : [models[0], models[0]]
-    const deadline = Date.now() + 110_000 // stay inside the platform's time limit
+    // reading four images takes 30-60 s; stay inside the platform's 150 s limit
+    const deadline = Date.now() + 140_000
     for (let attempt = 0; attempt < plan.length; attempt++) {
-      if (Date.now() > deadline) break
+      const left = deadline - Date.now()
+      if (left < 15_000) break
       const msgs = attempt === 0
         ? messages
         : [...messages, { role: 'user', content: `A previous reply was rejected because ${why || 'it was not valid'}. Reply again with STRICT JSON ONLY in exactly the requested shape.` }]
       try {
-        const text = await callModel(msgs, apiKey, plan[attempt])
+        const text = await callModel(msgs, apiKey, plan[attempt], Math.min(110_000, left))
         const parsed = extractJson(text)
         const result = parsed ? validate(parsed) : fail('reply was not valid JSON (it may have been cut off)')
         if (result) return json({ result, model: plan[attempt] })

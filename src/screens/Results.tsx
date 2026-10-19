@@ -35,8 +35,9 @@ const TILE: Record<TileState, { label: string; bg: string; bd: string; ink: stri
   flipped: { label: 'wrong way round', bg: '#FBF1D6', bd: '#D9A441', ink: '#5C4410', mark: '↺' },
   misshapen: { label: 'badly formed', bg: '#FBF1D6', bd: '#D9A441', ink: '#5C4410', mark: '~' },
 }
-const WORD_STYLE: Record<'ok' | 'wrong' | 'missing' | 'extra', React.CSSProperties> = {
+const WORD_STYLE: Record<'ok' | 'reversal' | 'wrong' | 'missing' | 'extra', React.CSSProperties> = {
   ok: { background: '#E4F4E8', color: '#1E5A33' },
+  reversal: { background: '#FBF1D6', color: '#5C4410' },
   wrong: { background: '#FBE6E3', color: '#8A2A22' },
   missing: { background: '#FBE6E3', color: '#8A2A22' },
   extra: { background: '#FBF1D6', color: '#5C4410' },
@@ -83,10 +84,7 @@ export function ResultsScreen(p: Props) {
   const cards = useMemo(() => {
     const raw = buildCards(p.ai, p.agg, tracing, tracingTask.shape ?? 'shape', p.aiMissing)
     const flipped = new Set<string>()
-    for (const d of details) {
-      d.letters?.flipped.forEach((c) => flipped.add(c))
-      p.ai?.taskReports?.[d.r.taskId]?.flipped?.forEach((c) => flipped.add(c))
-    }
+    for (const d of details) d.flipped.forEach((c) => flipped.add(c))
     const dictation = details.find((d) => d.dictation)?.dictation
     return reconcileCards(raw, { dictation, flipped: [...flipped], age: p.child.age })
   }, [p.ai, p.agg, tracing, tracingTask.shape, p.aiMissing, details, p.child.age])
@@ -114,7 +112,7 @@ export function ResultsScreen(p: Props) {
         details: details.map((d) => ({
           title: `Task ${d.n}: ${d.def.label}`, l: d.l, headline: d.facts ? `${d.headline} (${d.facts})` : d.headline, asked: d.asked,
           written: d.written, words: d.dictation?.words,
-          lines: d.rows.map((x) => `${x.kind}: ${x.text}${x.src === 'pen' ? ' (measured)' : x.src === 'check' ? ' (checked)' : ''}`),
+          lines: d.rows.map((x) => `${x.kind}: ${x.text}${x.src === 'pen' ? ' (measured)' : x.src === 'check' ? ' (checked)' : x.src === 'both' ? ' (AI + measured)' : ''}`),
           image: d.r.blob,
         })),
       })
@@ -277,20 +275,20 @@ export function ResultsScreen(p: Props) {
                     {d.copy && (
                       <div className="flex flex-col gap-1">
                         <div className="rounded-xl bg-[#FFF6FA] px-3 py-1 text-[15px]"><span className="text-ink">Child wrote: </span><span className="font-hand text-[21px]">“{d.written}”</span></div>
-                        <div className="flex flex-wrap gap-[6px]">
+                        {d.copy.mode === 'words' && <div className="flex flex-wrap gap-[6px]">
                           {d.copy.ops.map((o, i) => (
                             <div key={i} className="rounded-xl px-[10px] py-[3px] text-[14px] font-bold" style={WORD_STYLE[o.kind]}>
-                              {o.kind === 'ok' ? `✓ ${o.expected}` : o.kind === 'wrong' ? `✗ ${o.expected} → ${o.written}` : o.kind === 'missing' ? `✗ ${o.expected} (left out)` : `+ ${o.written} (extra)`}
+                              {o.kind === 'ok' ? `✓ ${o.expected}` : o.kind === 'reversal' ? `↺ ${o.expected} → ${o.written}` : o.kind === 'wrong' ? `✗ ${o.expected} → ${o.written}` : o.kind === 'missing' ? `✗ ${o.expected} (left out)` : `+ ${o.written} (extra)`}
                             </div>
                           ))}
-                        </div>
+                        </div>}
                       </div>
                     )}
                     {d.dictation && (
                       <div className="flex flex-wrap gap-[6px]">
                         {d.dictation.words.map((w, i) => (
-                          <div key={i} className="rounded-xl px-[10px] py-[3px] text-[14px] font-bold" style={WORD_STYLE[w.correct ? 'ok' : 'wrong']}>
-                            {w.correct ? `✓ ${w.expected}` : `✗ ${w.expected} → ${w.written || '(not written)'}`}
+                          <div key={i} className="rounded-xl px-[10px] py-[3px] text-[14px] font-bold" style={WORD_STYLE[w.status]}>
+                            {w.status === 'ok' ? `✓ ${w.expected}` : w.status === 'reversal' ? `↺ ${w.expected} → ${w.written}` : `✗ ${w.expected} → ${w.written || '(not written)'}`}
                           </div>
                         ))}
                       </div>
@@ -301,7 +299,7 @@ export function ResultsScreen(p: Props) {
                         return (
                           <div key={i} className="flex items-start gap-2 text-[15px] leading-snug">
                             <span className="mt-[1px] w-4 flex-none text-center" style={{ color: XL.dot }}>{XL.sym}</span>
-                            <span><span className="font-bold">{x.kind.charAt(0).toUpperCase() + x.kind.slice(1)}:</span> {x.text}{x.src !== 'ai' && <span className="ml-1 text-[12px] text-ink">({x.src === 'pen' ? 'measured' : 'checked'})</span>}</span>
+                            <span><span className="font-bold">{x.kind.charAt(0).toUpperCase() + x.kind.slice(1)}:</span> {x.text}{x.src !== 'ai' && <span className="ml-1 text-[12px] text-ink">({x.src === 'pen' ? 'measured' : x.src === 'both' ? 'AI + measured' : 'checked'})</span>}</span>
                           </div>
                         )
                       })}

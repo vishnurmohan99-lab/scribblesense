@@ -45,7 +45,7 @@ export async function analyse(
   const body = { age: child.age, hand: child.hand, tasks, aggregate: agg }
 
   // never wait forever: the function itself stops after about two minutes
-  const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error(SLOW_ERROR)), 135_000))
+  const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error(SLOW_ERROR)), 150_000))
   const { data, error } = await Promise.race([supabase.functions.invoke('analyse', { body }), timeout])
   if (error || !data) throw new Error(FRIENDLY_ERROR)
   const valid = validateAssessment((data as { result?: unknown }).result)
