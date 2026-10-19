@@ -14,6 +14,8 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 const LEVELS = ['good', 'watch', 'concern']
+const RISKS = ['Low concern', 'Some concern', 'Higher concern']
+const score = (v: Any): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : undefined)
 const OVERALL = ['Typical', 'Some areas to watch', 'Recommend specialist review']
 const KEYS = ['legibility', 'letterFormation', 'sizeConsistency', 'stayingOnLine', 'spacing', 'letterReversals', 'spelling']
 
@@ -23,14 +25,15 @@ Consider the child's age and writing hand. Letter reversals such as b/d and p/q 
 Rate each skill with one of: "good" (typical for age), "watch" (some difficulty worth keeping an eye on), "concern" (clear difficulty, worth an adult looking into). Keep every explanation to ONE plain-English sentence a parent can understand. Be kind, specific and honest; do not exaggerate.
 Reply with STRICT JSON ONLY, no markdown, no commentary, exactly this shape:
 {
- "legibility": {"level": "good|watch|concern", "explanation": "..."},
- "letterFormation": {"level": "...", "explanation": "..."},
- "sizeConsistency": {"level": "...", "explanation": "..."},
- "stayingOnLine": {"level": "...", "explanation": "..."},
- "spacing": {"level": "...", "explanation": "..."},
- "letterReversals": {"level": "...", "explanation": "..."},
- "spelling": {"level": "...", "explanation": "... (judge the dictation and copy samples)"},
- "overall": {"level": "Typical|Some areas to watch|Recommend specialist review", "summary": "2-3 friendly sentences"},
+ "legibility": {"level": "good|watch|concern", "score": 0-100, "explanation": "..."},
+ "letterFormation": {"level": "...", "score": 0-100, "explanation": "..."},
+ "sizeConsistency": {"level": "...", "score": 0-100, "explanation": "..."},
+ "stayingOnLine": {"level": "...", "score": 0-100, "explanation": "..."},
+ "spacing": {"level": "...", "score": 0-100, "explanation": "..."},
+ "letterReversals": {"level": "...", "score": 0-100, "explanation": "..."},
+ "spelling": {"level": "...", "score": 0-100, "explanation": "... (judge the dictation and copy samples)"},
+ "overall": {"level": "Typical|Some areas to watch|Recommend specialist review", "score": 0-100, "summary": "2-3 friendly sentences"},
+ "assessment": {"risk": "Low concern|Some concern|Higher concern", "referral": "short headline", "nextSteps": "1-2 sentences for the adult"},
  "tips": [{"title": "short", "detail": "one practical practice idea"}],
  "sampleNotes": {"<taskId>": "very short note (max 8 words) for each task"},
  "taskReports": {
@@ -40,6 +43,8 @@ Reply with STRICT JSON ONLY, no markdown, no commentary, exactly this shape:
    "tracing": {"level": "...", "headline": "...", "findings": [{"kind": "accuracy|corners|closure|overshoot|shaky", "level": "...", "text": "..."}]}
  }
 }
+Every "score" is an integer from 0 to 100 where higher is better: "good" = 75-100, "watch" = 45-74, "concern" = 0-44. The overall "score" is your overall impression of the writing on the same scale and must agree with the overall level (Typical 75+, Some areas to watch 45-74, Recommend specialist review under 45).
+"assessment" turns the result into advice for the adult and must agree with the overall level: Typical -> risk "Low concern", referral "No professional evaluation needed now"; Some areas to watch -> "Some concern", referral "Monitor, evaluation if it continues"; Recommend specialist review -> "Higher concern", referral "Professional evaluation recommended". "nextSteps" says concretely what to do next (practice, when to re-screen, who to ask such as the class teacher, doctor, occupational therapist or educational psychologist). Never state or imply a diagnosis; do not name dysgraphia, dyslexia or dyspraxia as a conclusion.
 "tips" must contain 2 or 3 items. The tracing sample mainly informs "stayingOnLine" and "letterFormation" (pencil control).
 For "taskReports" look closely at EACH image and be specific; always name the real letters or words. Give one finding for every check listed for that task (level "good" with a short text when nothing is wrong), at most 7 findings per task:
 - letters: compare against the expected letters in the task text. List missing letters, misshapen or open letters (e.g. a, g, e), flipped or mirrored letters (b/d, p/q, s, z, n), shaky or wobbly lines, whether letters sit on the line, and uneven sizes or spacing.
@@ -62,13 +67,21 @@ function validate(raw: Any): Any | null {
     if (!isObj(v) || !LEVELS.includes(v.level)) return null
     const e = str(v.explanation)
     if (!e) return null
-    out[k] = { level: v.level, explanation: e }
+    const sc = score(v.score)
+    out[k] = { level: v.level, explanation: e, ...(sc !== undefined ? { score: sc } : {}) }
   }
   const o = raw.overall
   if (!isObj(o) || !OVERALL.includes(o.level)) return null
   const summary = str(o.summary, 800)
   if (!summary) return null
-  out.overall = { level: o.level, summary }
+  const osc = score(o.score)
+  out.overall = { level: o.level, summary, ...(osc !== undefined ? { score: osc } : {}) }
+  const a = raw.assessment
+  if (isObj(a) && RISKS.includes(a.risk)) {
+    const referral = str(a.referral, 120)
+    const nextSteps = str(a.nextSteps, 320)
+    if (referral && nextSteps) out.assessment = { risk: a.risk, referral, nextSteps }
+  }
   if (!Array.isArray(raw.tips)) return null
   const tips = raw.tips
     .map((t: Any) => (isObj(t) ? { title: str(t.title, 80), detail: str(t.detail, 400) } : null))

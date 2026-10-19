@@ -10,11 +10,13 @@ export interface PdfInput {
   dateLabel: string
   durationLabel: string
   overall: { title: string; text: string; l: Lv }
+  overallScore: number | null
+  assessment: { risk: string; referral: string; nextSteps: string; groups: { title: string; score: number | null }[] }
   cards: Card[]
   tips: { title: string; detail: string }[]
   agg: AggregateMetrics
   samples: PdfSample[]
-  details: { title: string; l: Lv; headline: string; asked: string; written?: string; words?: { expected: string; written: string; correct: boolean }[]; lines: string[] }[]
+  details: { title: string; l: Lv; headline: string; asked: string; written?: string; words?: { expected: string; written: string; correct: boolean }[]; lines: string[]; image?: Blob }[]
   demo: boolean
 }
 
@@ -67,9 +69,13 @@ export async function downloadPdf(inp: PdfInput) {
   // overall
   const col = RGB[inp.overall.l]
   doc.setFillColor(...col); doc.rect(M, y, 3, 5, 'F')
-  para(inp.overall.title, 16, col, true, 6)
+  para(`${inp.overall.title}${inp.overallScore !== null ? `  (${inp.overallScore}/100)` : ''}`, 16, col, true, 6)
   y -= 1
   para(inp.overall.text, 11)
+  y += 2
+  para(`Assessment: ${inp.assessment.risk}. ${inp.assessment.referral}`, 11, [73, 66, 104], true)
+  para(inp.assessment.nextSteps, 10)
+  para(inp.assessment.groups.map((g) => `${g.title} ${g.score ?? '-'}`).join('   '), 10, [106, 99, 132])
   y += 3
 
   // skills
@@ -77,7 +83,7 @@ export async function downloadPdf(inp: PdfInput) {
   for (const c of inp.cards) {
     ensure(12)
     doc.setFillColor(...RGB[c.l]); doc.circle(M + 2, y + 2.5, 1.8, 'F')
-    para(`${c.title}: ${LV[c.l].rate}`, 11, [73, 66, 104], true, 7)
+    para(`${c.title}: ${LV[c.l].rate}${c.score !== null ? ` (${c.score}/100)` : ''}`, 11, [73, 66, 104], true, 7)
     y -= 1
     para(c.line, 10, [73, 66, 104], false, 7)
   }
@@ -105,6 +111,16 @@ export async function downloadPdf(inp: PdfInput) {
     y -= 1
     para(d.asked, 9, [106, 99, 132], false, 7)
     para(d.headline, 10, [73, 66, 104], true, 7)
+    if (d.image) {
+      const url = await blobToDataUrl(d.image)
+      const { w, h } = await imgSize(url)
+      const iw = 85
+      const ih = (iw * h) / w
+      ensure(ih + 4)
+      doc.addImage(url, 'PNG', M + 7, y, iw, ih)
+      doc.setDrawColor(233, 211, 238); doc.rect(M + 7, y, iw, ih)
+      y += ih + 3
+    }
     if (d.written) para(`Written: "${d.written}"`, 10, [73, 66, 104], false, 7)
     if (d.words) para(d.words.map((w) => (w.correct ? `${w.expected} (correct)` : `${w.expected} -> ${w.written || 'missing'}`)).join('   '), 10, [73, 66, 104], false, 7)
     for (const ln of d.lines) para(`- ${ln}`, 9.5, [73, 66, 104], false, 9)

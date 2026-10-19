@@ -104,7 +104,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
   const glowC = trace.off ? 'rgba(224,49,75,.28)' : trace.cov >= 90 ? 'rgba(46,158,99,.25)' : 'transparent'
   const hint = isT4 ? 'Start at the green dot and trace the star' : allowAnyPointer ? 'Write here. Pencil, finger or mouse.' : 'Use your pencil. Rest your hand on the screen.'
 
-  const iconBtn = 'flex h-14 w-14 items-center justify-center rounded-[18px] bg-white'
+  const iconBtn = 'flex h-14 w-14 items-center justify-center rounded-[18px] bg-[#FCE9F1]'
 
   return (
     <div className="absolute inset-0">
@@ -112,7 +112,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
       <div className="absolute inset-x-0 top-[182px] text-center text-[22px] font-bold leading-[30px] text-ink">{prompt}</div>
 
       <div className="absolute inset-x-[23px] top-[218px] flex h-[866px] flex-col gap-2 rounded-[25px]">
-        <div className="flex min-h-[62px] flex-none items-center gap-[14px] rounded-[34px] bg-white/70 px-[10px] py-2 shadow-[0_4px_14px_rgba(123,79,208,.12)]">
+        <div className="flex min-h-[62px] flex-none items-center gap-[14px] rounded-[36px] bg-white px-[10px] py-2 shadow-[0_6px_20px_rgba(123,79,208,.12)]">
           <button onClick={speakPrompt} aria-label="Hear it" className={`flex h-14 w-14 flex-none items-center justify-center rounded-full bg-pink ${speaking ? 'animate-ring' : ''}`}>
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M18.5 6a8.5 8.5 0 0 1 0 12" /></svg>
           </button>
@@ -152,15 +152,15 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
           </div>
         </div>
 
-        <div className="flex h-14 flex-none items-center gap-[14px] rounded-[30px] bg-white/70 px-[18px] shadow-[0_4px_14px_rgba(123,79,208,.12)]">
-          <div className="text-[18px] text-ink">Colour</div>
+        <div className="flex h-14 flex-none items-center gap-[14px] rounded-[30px] bg-white px-5 shadow-[0_6px_20px_rgba(123,79,208,.12)]">
+          <div className="text-[14px] font-bold uppercase tracking-[.08em] text-[#7a6f96]">Colour</div>
           <div className="flex gap-3">
             {PEN_COLORS.map((c) => (
-              <button key={c} aria-label={`Pen colour ${c}`} onClick={() => setPenC(c)} className="h-[34px] w-[34px] rounded-full border-[3px] border-white" style={{ background: c, boxShadow: `0 0 0 ${penC === c ? 3 : 0}px ${c}` }} />
+              <button key={c} aria-label={`Pen colour ${c}`} onClick={() => setPenC(c)} className="h-9 w-9 rounded-full border-[3px] border-white" style={{ background: c, boxShadow: `0 0 0 ${penC === c ? 3 : 0}px ${c}` }} />
             ))}
           </div>
           <div className="mx-[6px] h-[30px] w-[2px] bg-[#E4C4EC]" />
-          <div className="text-[18px] text-ink">Thickness</div>
+          <div className="text-[14px] font-bold uppercase tracking-[.08em] text-[#7a6f96]">Thickness</div>
           <div className="flex gap-[10px]">
             {PEN_WIDTHS.map(([w, h]) => (
               <button key={w} aria-label={`Pen thickness ${w}`} onClick={() => setPenW(w)} className="flex h-10 w-[52px] items-center justify-center rounded-[14px] border-[3px]" style={{ background: penW === w ? '#fff' : 'transparent', borderColor: penW === w ? '#E14578' : '#fff' }}>
@@ -170,7 +170,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
           </div>
         </div>
 
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-[30px] border-[5px] border-pink bg-white/[.55] shadow-[0_10px_30px_rgba(123,79,208,.18)] backdrop-blur-[2px]">
+        <div className="relative min-h-0 flex-1 overflow-hidden rounded-[30px] border-[5px] border-pink bg-[#FFFDFB] shadow-[0_12px_32px_rgba(225,69,120,.20)]">
           <WritingCanvas
             ref={canvas}
             guide={guide}

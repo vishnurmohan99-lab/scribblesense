@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Banner } from '../components/Banner'
 import { Modal, btnGhost, btnPrimary } from '../components/Modal'
-import { LV, buildCards, overallView } from '../lib/cards'
+import { LV, buildAssessment, buildCards, overallScore, overallView, type Lv } from '../lib/cards'
 import { caption, highlights } from '../lib/highlights'
-import { buildTaskDetails } from '../lib/taskDetails'
 import { downloadPdf } from '../lib/pdf'
+import { buildTaskDetails } from '../lib/taskDetails'
 import type { AggregateMetrics } from '../lib/metrics'
 import type { TaskDef } from '../lib/tasks'
 import type { AiAssessment, ChildInfo, TaskResult } from '../types'
@@ -29,6 +29,32 @@ interface Props {
 }
 
 const fmtDur = (s: number) => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`
+const card = 'rounded-[28px] bg-white shadow-[0_8px_24px_rgba(168,42,89,0.10)]'
+const h2 = 'mt-[10px] flex items-center gap-3 text-[28px] font-bold text-[#2b2540]'
+
+/** Progress ring from the design. `pct` animates from empty to full on first show. */
+function Ring({ size, r, stroke, color, track, pct, children }: { size: number; r: number; stroke: number; color: string; track: string; pct: number; children?: React.ReactNode }) {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setOn(true))
+    return () => cancelAnimationFrame(id)
+  }, [])
+  const c = 2 * Math.PI * r
+  const half = size / 2
+  return (
+    <div className="relative flex-none" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx={half} cy={half} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+        <circle
+          cx={half} cy={half} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={`${on ? (Math.max(0, Math.min(100, pct)) / 100) * c : 0} 999`}
+          style={{ transition: 'stroke-dasharray 1.1s cubic-bezier(.2,.8,.2,1)' }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">{children}</div>
+    </div>
+  )
+}
 
 export function ResultsScreen(p: Props) {
   const [saving, setSaving] = useState(false)
@@ -41,14 +67,11 @@ export function ResultsScreen(p: Props) {
   const cards = useMemo(() => buildCards(p.ai, p.agg, tracing, tracingTask.shape ?? 'shape', p.aiMissing), [p.ai, p.agg, tracing, tracingTask.shape, p.aiMissing])
   const ov = overallView(p.ai, name, p.aiMissing)
   const O = LV[ov.l]
-
+  const score = overallScore(p.ai, cards)
+  const asmt = useMemo(() => buildAssessment(p.ai, cards, ov.l), [p.ai, cards, ov.l])
+  const A = LV[asmt.l]
   const details = useMemo(() => buildTaskDetails(p.tasks, p.results, p.ai), [p.tasks, p.results, p.ai])
-  const thumbs = p.results.map((r) => {
-    const t = p.tasks.find((x) => x.id === r.taskId)!
-    const boxes = r.taskId === 'tracing' ? [] : highlights(r.strokes, r.width, r.height)
-    const aiNote = p.ai?.sampleNotes?.[r.taskId]
-    return { r, t, boxes, cap: caption(r.taskId, boxes, r.trace, t.shape), aiNote }
-  })
+  const counts = (['g', 'a', 'r'] as Lv[]).map((l) => ({ l, n: cards.filter((c) => c.l === l).length, t: LV[l].rate }))
 
   async function save() {
     setSaving(true); setMsg('')
@@ -60,12 +83,14 @@ export function ResultsScreen(p: Props) {
       setMsg('Making the PDF…')
       await downloadPdf({
         child: p.child, dateLabel: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-        durationLabel: fmtDur(p.durationSec), overall: { title: ov.title, text: ov.text, l: ov.l },
+        durationLabel: fmtDur(p.durationSec), overall: { title: ov.title, text: ov.text, l: ov.l }, overallScore: score,
+        assessment: { risk: asmt.risk, referral: asmt.referral, nextSteps: asmt.nextSteps, groups: asmt.groups.map((g) => ({ title: g.title, score: g.score })) },
         cards, agg: p.agg, demo: p.demo, tips: p.ai?.tips ?? [],
-        samples: thumbs.map((x) => ({ title: x.t.label, blob: x.r.blob, note: x.aiNote ?? x.cap })),
+        samples: [],
         details: details.map((d) => ({
           title: `Task ${d.n}: ${d.def.label}`, l: d.l, headline: d.headline, asked: d.asked, written: d.written,
           words: d.words, lines: d.rows.map((x) => `${x.kind}: ${x.text}${x.src === 'pen' ? ' (measured)' : ''}`),
+          image: d.r.blob,
         })),
       })
       setMsg('')
@@ -77,7 +102,7 @@ export function ResultsScreen(p: Props) {
   return (
     <div className="absolute inset-0">
       <Banner title={`Results for ${name}`} sub={`Age ${p.child.age} · ${p.child.hand}-handed · Grown-ups only`} onBack={() => setConfirm('leave')} />
-      <div className="absolute inset-x-0 bottom-0 top-[184px] flex flex-col gap-4 overflow-y-auto px-7 pb-10 pt-[6px]">
+      <div className="absolute inset-x-0 bottom-0 top-[184px] flex flex-col gap-[18px] overflow-y-auto px-7 pb-10 pt-[6px]">
         {p.demo && (
           <div className="rounded-2xl border-[3px] border-concern bg-concern-tint px-4 py-2 text-[18px] font-bold text-concern-ink">
             Demo mode: the AI parts are example results, not based on {name}'s writing.
@@ -93,45 +118,97 @@ export function ResultsScreen(p: Props) {
             )}
           </div>
         )}
-        <div className="flex animate-pop items-center gap-[26px] rounded-[25px] border-[3px] px-7 py-5" style={{ background: O.tint, borderColor: O.dot }}>
-          <div className="flex h-[70px] w-[70px] flex-none items-center justify-center rounded-full text-[38px] font-bold text-[#201a10]" style={{ background: O.dot }}>{O.sym}</div>
-          <div className="flex flex-1 flex-col gap-[6px]">
-            <div className="text-[38px] font-bold leading-[1.1]" style={{ color: O.ink }}>{ov.title}</div>
+
+        {/* overall score */}
+        <div className="flex animate-pop items-center gap-[26px] rounded-[32px] px-7 py-6 shadow-[0_8px_24px_rgba(168,42,89,0.10)]" style={{ background: `linear-gradient(135deg,#fff 0%,${O.tint} 100%)` }}>
+          <Ring size={160} r={70} stroke={16} color={O.dot} track="#fff" pct={score ?? 0}>
+            <div className="text-[48px] font-bold" style={{ color: O.ink }}>{score ?? '–'}</div>
+            <div className="mt-1 text-[16px]">out of 100</div>
+          </Ring>
+          <div className="flex flex-1 flex-col gap-2">
+            <div className="text-[36px] font-bold leading-[1.1]" style={{ color: O.ink }}>{ov.title}</div>
             <div className="text-[20px] leading-[1.4]">{ov.text}</div>
           </div>
         </div>
 
+        <div className="grid grid-cols-3 gap-[14px]">
+          {counts.map((c, i) => (
+            <div key={c.l} className={`${card} flex animate-fade-up items-center gap-[14px] rounded-[26px] px-[18px] py-[14px]`} style={{ animationDelay: `${0.1 + i * 0.08}s` }}>
+              <div className="flex h-[46px] w-[46px] items-center justify-center rounded-full text-[26px] font-bold text-[#201a10]" style={{ background: LV[c.l].dot }}>{c.n}</div>
+              <div className="text-[19px] font-bold leading-[1.2]">{c.t}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* assessment */}
+        <div className={h2}>Assessment</div>
+        <div className={`${card} flex animate-fade-up flex-col gap-4 px-[22px] py-5`} style={{ animationDelay: '.3s' }}>
+          <div className="flex items-center gap-4 rounded-[22px] px-[18px] py-4" style={{ background: A.tint }}>
+            <div className="flex h-[58px] w-[58px] flex-none items-center justify-center rounded-full text-[30px] font-bold text-[#201a10]" style={{ background: A.dot }}>{A.sym}</div>
+            <div className="flex flex-col gap-1">
+              <div className="text-[15px] font-bold uppercase tracking-[.04em]" style={{ color: A.ink }}>{asmt.risk}</div>
+              <div className="text-[23px] font-bold leading-[1.2]">{asmt.referral}</div>
+              <div className="text-[17px] leading-[1.4]">{asmt.nextSteps}</div>
+            </div>
+          </div>
+          <div className="flex flex-col gap-3">
+            {asmt.groups.map((g) => (
+              <div key={g.title} className="grid grid-cols-[minmax(0,1fr)_150px_56px] items-center gap-[14px]">
+                <div className="flex flex-col"><div className="text-[18px] font-bold">{g.title}</div><div className="text-[14px] text-ink">{g.sub}</div></div>
+                <div className="h-[14px] overflow-hidden rounded-[7px] bg-[#F6E3F9]">
+                  <div className="h-full rounded-[7px] transition-[width] duration-1000" style={{ width: `${g.score ?? 0}%`, background: LV[g.l].dot }} />
+                </div>
+                <div className="text-right text-[20px] font-bold" style={{ color: LV[g.l].ink }}>{g.score ?? '–'}</div>
+              </div>
+            ))}
+          </div>
+          {asmt.flags.length > 0 && (
+            <div className="flex flex-col gap-2 border-t-2 border-[#F6E3F9] pt-3">
+              <div className="text-[17px] font-bold">Areas flagged</div>
+              <div className="flex flex-wrap gap-2">
+                {asmt.flags.map((f) => (
+                  <div key={f.title} className="rounded-2xl px-[14px] py-[5px] text-[15px] font-bold" style={{ background: LV[f.l].tint, color: LV[f.l].ink }}>{LV[f.l].sym} {f.short}</div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="text-[14px] leading-[1.4] text-ink">Screening result only. It cannot diagnose dysgraphia, dyslexia or motor coordination difficulties. Only a qualified professional can do that.</div>
+        </div>
+
+        {/* skills */}
+        <div className={h2}>Skill breakdown</div>
         <div className="grid grid-cols-2 gap-[14px]">
           {cards.map((k, ci) => {
             const L = LV[k.l]
             return (
-              <div key={k.title} className="flex animate-fade-up flex-col gap-[9px] rounded-[25px] border-[3px] border-t-[8px] border-[#EECBF4] bg-white px-[18px] py-4" style={{ borderTopColor: L.dot, animationDelay: `${0.15 + ci * 0.08}s` }}>
-                <div className="flex items-center gap-[10px]">
-                  <div className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-full font-bold" style={{ background: L.tint, color: L.ink, fontSize: k.gs }}>{k.glyph}</div>
+              <div key={k.title} className={`${card} flex animate-fade-up items-center gap-4 p-[18px]`} style={{ animationDelay: `${0.15 + ci * 0.07}s` }}>
+                <Ring size={92} r={34} stroke={11} color={L.dot} track={L.tint} pct={k.score ?? 0}>
+                  <div className="text-[26px] font-bold" style={{ color: L.ink }}>{k.score ?? '–'}</div>
+                </Ring>
+                <div className="flex min-w-0 flex-col gap-[6px]">
                   <div className="text-[18px] font-bold leading-[1.2]">{k.title}</div>
+                  <div className="self-start rounded-xl px-[10px] py-[2px] text-[14px] font-bold" style={{ background: L.tint, color: L.ink }}>{L.sym} {L.rate}</div>
+                  <div className="text-[15px] leading-[1.35]">{k.line}</div>
+                  <div className="text-[13px] text-ink">{srcLabel(k.src)}</div>
                 </div>
-                <div className="flex items-center gap-2 self-start rounded-[20px] px-[14px] py-1 text-[17px] font-bold" style={{ background: L.tint, color: L.ink }}><span>{L.sym}</span>{L.rate}</div>
-                <div className="text-[17px] leading-[1.4]">{k.line}</div>
-                <div className="text-[14px] text-ink">{srcLabel(k.src)}</div>
               </div>
             )
           })}
-          <div className="col-span-2 flex flex-col justify-center gap-[10px] rounded-[25px] bg-[#EECBF4] px-[18px] py-4 text-[17px]">
-            <div className="text-[19px] font-bold">How to read</div>
-            <div className="flex gap-[10px]"><span style={{ color: LV.g.dot }}>●</span>On track</div>
-            <div className="flex gap-[10px]"><span style={{ color: LV.a.dot }}>▲</span>Watch</div>
-            <div className="flex gap-[10px]"><span style={{ color: LV.r.dot }}>■</span>Review</div>
-          </div>
+        </div>
+        <div className="flex flex-wrap gap-x-[22px] gap-y-1 text-[15px] text-ink">
+          <span>Ring = skill score out of 100</span>
+          {(['g', 'a', 'r'] as Lv[]).map((l) => <span key={l}><span style={{ color: LV[l].dot }}>{LV[l].sym}</span> {LV[l].rate}</span>)}
         </div>
 
-        <div className="text-[26px] font-bold">Task by task</div>
+        {/* task by task */}
+        <div className={h2}>Writing samples, task by task</div>
         <div className="flex flex-col gap-[14px]">
           {details.map((d, di) => {
             const L = LV[d.l]
-            const t = thumbs[di]
+            const boxes = d.def.id === 'tracing' ? [] : highlights(d.r.strokes, d.r.width, d.r.height)
             return (
-              <div key={d.r.taskId} className="animate-fade-up rounded-[25px] bg-[#EECBF4] p-3" style={{ animationDelay: `${0.9 + di * 0.12}s` }}>
-                <div className="mb-2 flex items-center gap-3 px-1">
+              <div key={d.r.taskId} className={`${card} animate-fade-up p-4`} style={{ animationDelay: `${0.3 + di * 0.1}s` }}>
+                <div className="mb-3 flex items-center gap-3">
                   <div className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-pink text-[20px] font-bold text-white">{d.n}</div>
                   <div className="flex-1">
                     <div className="text-[21px] font-bold leading-tight">{d.def.label}</div>
@@ -139,20 +216,20 @@ export function ResultsScreen(p: Props) {
                   </div>
                   <div className="flex items-center gap-2 rounded-[20px] px-[14px] py-1 text-[17px] font-bold" style={{ background: L.tint, color: L.ink }}><span>{L.sym}</span>{L.rate}</div>
                 </div>
-                <div className="flex gap-3 rounded-[20px] bg-white p-3">
+                <div className="flex gap-4">
                   <div className="w-[290px] flex-none">
-                    <div className="relative overflow-hidden rounded-[14px] bg-[#FFFEFA]" style={{ aspectRatio: `${d.r.width} / ${d.r.height}` }}>
+                    <div className="relative overflow-hidden rounded-[14px] bg-[#FFFDFB] shadow-[inset_0_0_0_2px_#F0DDF5]" style={{ aspectRatio: `${d.r.width} / ${d.r.height}` }}>
                       <img src={d.r.url} alt={`${d.def.label} sample`} className="absolute inset-0 h-full w-full" />
-                      {t.boxes.map((b, i) => (
+                      {boxes.map((b, i) => (
                         <div key={i} className="absolute box-border rounded-lg border-[3px]" style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, borderColor: b.c }} />
                       ))}
                     </div>
-                    <div className="mt-1 text-[14px] leading-tight text-ink">{t.cap}</div>
+                    <div className="mt-1 text-[14px] leading-tight text-ink">{caption(d.r.taskId, boxes, d.r.trace, d.def.shape)}</div>
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="text-[17px] font-bold leading-snug">{d.headline}</div>
                     {d.written && (
-                      <div className="rounded-xl bg-[#FFFEFA] px-3 py-1 text-[16px]"><span className="text-ink">Written: </span><span className="font-hand text-[22px]">“{d.written}”</span></div>
+                      <div className="rounded-xl bg-[#FFF6FA] px-3 py-1 text-[16px]"><span className="text-ink">Written: </span><span className="font-hand text-[22px]">“{d.written}”</span></div>
                     )}
                     {d.words && (
                       <div className="flex flex-wrap gap-2">
@@ -183,10 +260,10 @@ export function ResultsScreen(p: Props) {
 
         {p.ai && (
           <>
-            <div className="text-[26px] font-bold">Practice ideas</div>
+            <div className={h2}>Practice ideas</div>
             <div className="grid grid-cols-1 gap-[14px]">
               {p.ai.tips.map((t, i) => (
-                <div key={i} style={{ animationDelay: `${1.3 + i * 0.12}s` }} className="flex animate-fade-up gap-[14px] rounded-[25px] border-[3px] border-[#EECBF4] bg-white px-5 py-4">
+                <div key={i} style={{ animationDelay: `${0.2 + i * 0.12}s` }} className={`${card} flex animate-fade-up gap-4 px-[22px] py-[18px]`}>
                   <div className="flex h-[42px] w-[42px] flex-none items-center justify-center rounded-full bg-pink text-[22px] font-bold text-white">{i + 1}</div>
                   <div className="flex flex-col gap-[6px]"><div className="text-[19px] font-bold">{t.title}</div><div className="text-[17px] leading-[1.4]">{t.detail}</div></div>
                 </div>
@@ -195,10 +272,10 @@ export function ResultsScreen(p: Props) {
           </>
         )}
 
-        <div className="flex flex-wrap items-center gap-[14px]">
-          <button onClick={save} disabled={saving || p.saved || !p.canSave} className="h-[62px] rounded-[30px] bg-[rgba(217,22,86,0.8)] px-8 text-[21px] font-bold text-white shadow-[0_4px_4px_rgba(0,0,0,.25)] disabled:opacity-50">{p.saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save report'}</button>
-          <button onClick={pdf} className="h-[62px] rounded-[30px] border-[3px] border-pink bg-white px-8 text-[21px] font-bold text-pink-dark">Share as PDF</button>
-          <button onClick={() => setConfirm('retake')} className="h-[62px] rounded-[30px] border-[3px] border-[#CFC2D6] bg-white px-[30px] text-[21px] font-bold">Retake test</button>
+        <div className="mt-2 grid grid-cols-3 gap-3">
+          <button onClick={save} disabled={saving || p.saved || !p.canSave} className="flex h-[62px] items-center justify-center rounded-[30px] bg-[rgba(217,22,86,0.8)] px-3 text-[21px] font-bold text-white shadow-[0_4px_4px_rgba(0,0,0,.25)] disabled:opacity-50">{p.saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save report'}</button>
+          <button onClick={pdf} className="flex h-[62px] items-center justify-center rounded-[30px] border-[3px] border-pink bg-white px-3 text-[21px] font-bold text-pink-dark">Share as PDF</button>
+          <button onClick={() => setConfirm('retake')} className="flex h-[62px] items-center justify-center rounded-[30px] border-[3px] border-[#CFC2D6] bg-white px-3 text-[21px] font-bold">Retake test</button>
         </div>
         {msg && <div className="text-[19px] font-bold">{msg}</div>}
         {!p.canSave && !p.saved && <div className="text-[17px] text-ink">{p.demo ? 'Demo mode: nothing is stored.' : 'Nothing to save yet.'}</div>}

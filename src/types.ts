@@ -48,6 +48,15 @@ export interface Metrics {
 export interface SkillRating {
   level: Level
   explanation: string
+  /** 0-100, higher is better (good >= 75, watch 45-74, concern < 45) */
+  score?: number
+}
+export type RiskLabel = 'Low concern' | 'Some concern' | 'Higher concern'
+export interface Assessment {
+  risk: RiskLabel
+  /** short headline, e.g. "Professional evaluation recommended" */
+  referral: string
+  nextSteps: string
 }
 export interface TaskFinding {
   /** what was checked, e.g. missing, misshapen, flipped, shaky, alignment, overflow, spelling, structure, accuracy */
@@ -73,7 +82,8 @@ export interface AiAssessment {
   spacing: SkillRating
   letterReversals: SkillRating
   spelling: SkillRating
-  overall: { level: OverallLevel; summary: string }
+  overall: { level: OverallLevel; summary: string; score?: number }
+  assessment?: Assessment
   tips: { title: string; detail: string }[]
   sampleNotes?: Record<string, string>
   /** per-task detail keyed by task id: letters, copy, dictation, tracing */

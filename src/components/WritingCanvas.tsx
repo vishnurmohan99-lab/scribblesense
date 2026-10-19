@@ -109,23 +109,30 @@ function band(ctx: CanvasRenderingContext2D, path: Path2D, bandW: number) {
 function drawGuides(ctx: CanvasRenderingContext2D, w: number, h: number, guide: GuideKind, rowLabels: boolean, shape?: [number, number][]) {
   ctx.clearRect(0, 0, w, h)
   if (guide === 'lines') {
-    // each row is a white card with four guide lines (top, dashed mid, baseline, bottom)
+    // each row is a white card with four guide lines (dotted top, blue dashed middle, pink baseline, dotted bottom)
     const rows = Math.min(5, Math.ceil((h - ROW_TOP) / ROW_H))
     ctx.lineCap = 'butt'
     for (let i = 0; i < rows; i++) {
       const y0 = ROW_TOP + i * ROW_H
+      ctx.save()
       ctx.setLineDash([])
-      ctx.fillStyle = 'rgba(255,255,255,.85)'
-      ctx.strokeStyle = '#D9B8E3'
-      ctx.lineWidth = 2.5
-      roundRect(ctx, 10, y0, w - 20, CARD_H, 18)
+      ctx.shadowColor = 'rgba(168,42,89,.07)'
+      ctx.shadowBlur = 10
+      ctx.shadowOffsetY = 3
+      ctx.fillStyle = '#ffffff'
+      roundRect(ctx, 10, y0, w - 20, CARD_H, 22)
       ctx.fill()
+      ctx.restore()
+      ctx.setLineDash([])
+      ctx.strokeStyle = '#F0DDF5'
+      ctx.lineWidth = 2
+      roundRect(ctx, 10, y0, w - 20, CARD_H, 22)
       ctx.stroke()
       ctx.save()
-      roundRect(ctx, 10, y0, w - 20, CARD_H, 18)
+      roundRect(ctx, 10, y0, w - 20, CARD_H, 22)
       ctx.clip()
-      for (const [o, lw, c, dashed] of [[12, 2, '#C9B6D6', false], [42, 2.5, '#CDBF9F', true], [72, 3.5, '#8E7F66', false], [100, 2, '#C9B6D6', false]] as const) {
-        ctx.setLineDash(dashed ? [10, 8] : [])
+      for (const [o, lw, c, dash] of [[12, 2, '#DCCBE6', [2, 4]], [42, 2, '#A9CBEE', [8, 6]], [72, 3, 'rgba(225,69,120,.6)', []], [100, 2, '#DCCBE6', [2, 4]]] as const) {
+        ctx.setLineDash([...dash])
         ctx.strokeStyle = c
         ctx.lineWidth = lw
         line(ctx, 10, y0 + o, w - 10, y0 + o)
@@ -133,9 +140,9 @@ function drawGuides(ctx: CanvasRenderingContext2D, w: number, h: number, guide: 
       ctx.restore()
       if (rowLabels) {
         ctx.setLineDash([])
-        ctx.fillStyle = '#A79BB8'
-        ctx.font = "700 26px 'Comic Neue', 'Comic Sans MS', cursive"
-        ctx.fillText(String(i + 1), 24, y0 + 61)
+        ctx.fillStyle = '#D9C9E3'
+        ctx.font = "700 24px 'Comic Neue', 'Comic Sans MS', cursive"
+        ctx.fillText(String(i + 1), 24, y0 + 59)
       }
     }
   } else {

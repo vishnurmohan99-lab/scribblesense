@@ -6,6 +6,9 @@ const KEYS = [
   'legibility', 'letterFormation', 'sizeConsistency', 'stayingOnLine', 'spacing', 'letterReversals', 'spelling',
 ] as const
 
+const RISKS = ['Low concern', 'Some concern', 'Higher concern']
+const score = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : undefined)
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const str = (v: unknown, max = 400) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 
@@ -18,13 +21,21 @@ export function validateAssessment(raw: unknown): AiAssessment | null {
     if (!isObj(v) || !LEVELS.includes(v.level as Level)) return null
     const explanation = str(v.explanation)
     if (!explanation) return null
-    out[k] = { level: v.level, explanation }
+    const sc = score(v.score)
+    out[k] = { level: v.level, explanation, ...(sc !== undefined ? { score: sc } : {}) }
   }
   const o = raw.overall
   if (!isObj(o) || !OVERALL.includes(o.level as OverallLevel)) return null
   const summary = str(o.summary, 800)
   if (!summary) return null
-  out.overall = { level: o.level, summary }
+  const osc = score(o.score)
+  out.overall = { level: o.level, summary, ...(osc !== undefined ? { score: osc } : {}) }
+  const a = raw.assessment
+  if (isObj(a) && RISKS.includes(a.risk as string)) {
+    const referral = str(a.referral, 120)
+    const nextSteps = str(a.nextSteps, 320)
+    if (referral && nextSteps) out.assessment = { risk: a.risk, referral, nextSteps }
+  }
   if (!Array.isArray(raw.tips)) return null
   const tips = raw.tips
     .map((t) => (isObj(t) ? { title: str(t.title, 80), detail: str(t.detail, 400) } : null))
