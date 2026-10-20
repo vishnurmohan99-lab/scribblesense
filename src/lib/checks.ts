@@ -17,6 +17,8 @@ export interface LetterCheck {
   misshapen: string[]
   unreadable: number
   outOfOrder: number
+  /** missing letters whose mirror image was written in their place (e.g. a "d" right after "a" with no b): maybe reversed */
+  maybeReversed: { letter: string; as: string }[]
   level: Lv
 }
 
@@ -111,6 +113,17 @@ export function checkLetters(expected: string[], rep: TaskReport | undefined, ag
     else last = i
   }
 
+  // a missing letter whose mirror image sits right next to its alphabet neighbour ("a d e" with no b)
+  // may be that letter written the wrong way round; a picture alone cannot tell a reversed b from a d
+  const idx = (c: string) => expected.findIndex((e) => norm(e) === norm(c))
+  const maybeReversed: LetterCheck['maybeReversed'] = []
+  for (const m of missing) {
+    const mi = idx(m)
+    const k = read.findIndex((c, j) => !!MIRROR[m.toLowerCase()]?.includes(c.toLowerCase()) &&
+      ((j > 0 ? idx(read[j - 1]) === mi - 1 : mi === 0) || (j + 1 < read.length && idx(read[j + 1]) === mi + 1)))
+    if (k >= 0) maybeReversed.push({ letter: m, as: read[k] })
+  }
+
   const tiles = expected.map((ch) => ({
     ch,
     state: (!seen.has(norm(ch)) ? 'missing' : flipped.includes(norm(ch)) ? 'flipped' : misshapen.includes(norm(ch)) ? 'misshapen' : 'ok') as TileState,
@@ -124,7 +137,8 @@ export function checkLetters(expected: string[], rep: TaskReport | undefined, ag
   if (age >= 8) level = worse(level, flips >= 3 ? 'r' : flips >= 1 ? 'a' : 'g')
   else level = worse(level, flips >= 4 ? 'a' : 'g')
   if (outOfOrder >= 3) level = worse(level, 'a')
-  return { tiles, read, missing, flipped, misshapen, unreadable, outOfOrder, level }
+  if (age >= 8 && maybeReversed.length) level = worse(level, 'a')
+  return { tiles, read, missing, flipped, misshapen, unreadable, outOfOrder, maybeReversed, level }
 }
 
 const normWord = (w: string) => w.toLowerCase().replace(/[^a-z0-9']/g, '')

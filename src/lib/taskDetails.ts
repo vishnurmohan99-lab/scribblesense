@@ -93,6 +93,10 @@ export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: Ai
         facts = `${got} of ${def.expectedLetters.length} letters found`
         chk('missing', letters.missing.length ? (letters.missing.length / def.expectedLetters.length <= 0.15 ? 'a' : 'r') : 'g',
           letters.missing.length ? `${list(letters.missing)} not found (left out, or too unclear to read).` : 'None. Every letter was found.')
+        if (letters.maybeReversed.length) {
+          const mr = letters.maybeReversed
+          chk('maybe reversed', age >= 8 ? 'a' : 'g', `${mr.map((x) => `the “${x.as}” where ${x.letter} belongs`).join(', ')} may be ${list(mr.map((x) => x.letter))} written the wrong way round. Worth checking by eye.`)
+        }
         if (letters.unreadable) chk('unreadable', 'a', `${letters.unreadable} letter shape${letters.unreadable > 1 ? 's' : ''} could not be read.`)
         chk('reversed', letters.flipped.length ? (age >= 8 ? (letters.flipped.length >= 3 ? 'r' : 'a') : 'g') : 'g',
           letters.flipped.length ? `${list(letters.flipped)} written the wrong way round.${age < 8 ? ' (Common at this age.)' : ''}` : 'None written the wrong way round.')
@@ -150,7 +154,10 @@ export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: Ai
     if (def.id === 'tracing') l = worse(l, lvOf(pen.filter((p) => p.kind !== 'shakiness')))
 
     // where the AI and the pen data describe the same thing, show one row with both (and the stricter rating)
-    const SAME: Record<string, RegExp> = { baseline: /align|baseline/i, size: /size|height/i, spacing: /spac|gap/i, overflow: /overflow|edge/i }
+    const SAME: Record<string, RegExp> = {
+      baseline: /align|baseline/i, size: /size|height/i, spacing: /spac|gap/i, overflow: /overflow|edge/i,
+      accuracy: /accura|outside|on the line|track/i, coverage: /cover|clos|complet|unfinish/i,
+    }
     const merged: DetailRow[] = []
     const usedPen = new Set<DetailRow>()
     for (const a of aiRows) {

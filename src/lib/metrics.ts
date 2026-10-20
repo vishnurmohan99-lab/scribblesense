@@ -15,20 +15,20 @@ const sd = (a: number[]) => {
 const SPACING = 3 // px between resampled points
 
 /** Resample a stroke to even spacing so the measure does not depend on how fast the pen moved. */
-function resample(pts: { x: number; y: number }[]): { x: number; y: number }[] {
+function resample(pts: { x: number; y: number }[], spacing = SPACING): { x: number; y: number }[] {
   const out = [{ x: pts[0].x, y: pts[0].y }]
   let carry = 0
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i]
     const d = Math.hypot(b.x - a.x, b.y - a.y)
     if (!d) continue
-    let pos = SPACING - carry
+    let pos = spacing - carry
     while (pos <= d) {
       const t = pos / d
       out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
-      pos += SPACING
+      pos += spacing
     }
-    carry = d - (pos - SPACING)
+    carry = d - (pos - spacing)
   }
   return out
 }
@@ -36,19 +36,39 @@ function resample(pts: { x: number; y: number }[]): { x: number; y: number }[] {
 /**
  * Smoothness 0-100 from hand tremor. Tremor shows up as small sideways wobble everywhere along a
  * stroke, while corners and curves are sparse, so we use the MEDIAN second difference of the
- * resampled path (corners barely move a median). Heuristic for screening, not a clinical measure.
+ * resampled path (corners barely move a median). Large zig-zags can slip past that (the 3px samples
+ * fall on straight runs), so we also count how often the pen turns left-then-right per 100px: smooth
+ * letters and curves turn one way at a time, a shaky hand keeps flipping. The lower score wins.
+ * Heuristic for screening, not a clinical measure.
  */
 export function steadinessOf(strokes: Stroke[]): number {
   const d2: number[] = []
+  let flips = 0
+  let length = 0
   for (const s of strokes) {
     if (s.pts.length < 5) continue
     const r = resample(s.pts)
     for (let i = 1; i < r.length - 1; i++) d2.push(Math.hypot(r[i + 1].x - 2 * r[i].x + r[i - 1].x, r[i + 1].y - 2 * r[i].y + r[i - 1].y))
+    // 6px steps so pixel-snapped mouse or finger input does not look shaky
+    const c = resample(s.pts, 6)
+    length += c.length * 6
+    let last = 0
+    for (let i = 1; i < c.length - 1; i++) {
+      let th = Math.atan2(c[i + 1].y - c[i].y, c[i + 1].x - c[i].x) - Math.atan2(c[i].y - c[i - 1].y, c[i].x - c[i - 1].x)
+      while (th > Math.PI) th -= 2 * Math.PI
+      while (th < -Math.PI) th += 2 * Math.PI
+      if (Math.abs(th) < 0.3) continue
+      const sign = Math.sign(th)
+      if (last && sign !== last) flips++
+      last = sign
+    }
   }
   if (d2.length < 12) return 100
   d2.sort((a, b) => a - b)
   const wobble = d2[Math.floor(d2.length / 2)]
-  return Math.round(Math.max(0, Math.min(100, 100 - 35 * Math.max(0, wobble - 0.6))))
+  const byWobble = 100 - 35 * Math.max(0, wobble - 0.6)
+  const byFlips = 100 - 6 * Math.max(0, (flips * 100) / Math.max(1, length) - 1)
+  return Math.round(Math.max(0, Math.min(100, byWobble, byFlips)))
 }
 
 export function emptyMetrics(): Metrics {
