@@ -24,12 +24,12 @@ export function highlights(strokes: Stroke[], w: number, h: number): Box[] {
 
 export function caption(taskId: string, boxes: Box[], trace?: { acc: number; cov: number }, shape?: string): string {
   if (taskId === 'tracing' && trace)
-    return `Traced ${Math.round(trace.cov)}% of the ${shape}, ${Math.round(trace.acc)}% on the line`
-  if (!boxes.length) return 'No letters flagged on the page'
+    return `${Math.round(trace.cov)}% of the ${shape} completed, ${Math.round(trace.acc)}% within the guide line`
+  if (!boxes.length) return 'No letter placement errors marked'
   const red = boxes.filter((b) => b.s).length
   const amber = boxes.length - red
   const parts = []
   if (amber) parts.push(`${amber} off the baseline (amber)`)
-  if (red) parts.push(`${red} much too big (red)`)
+  if (red) parts.push(`${red} markedly oversized (red)`)
   return `Marked: ${parts.join(', ')}`
 }

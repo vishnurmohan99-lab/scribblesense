@@ -1,15 +1,15 @@
 import type { AiAssessment, Level, OverallLevel, TraceResult } from '../types'
 import type { AggregateMetrics } from './metrics'
-import { levelOf, type Scoring, type SkillKey } from './scoring'
+import { levelOf, speedNorm, type Scoring, type SkillKey } from './scoring'
 
 export type Lv = 'g' | 'a' | 'r' | 'n'
 
 // Colour is never the only signal: each level also has a symbol and a word.
 export const LV: Record<Lv, { dot: string; tint: string; ink: string; sym: string; rate: string }> = {
-  g: { dot: '#3F9D62', tint: '#E4F4E8', ink: '#1E5A33', sym: '●', rate: 'On track' },
-  a: { dot: '#D9A441', tint: '#FBF1D6', ink: '#5C4410', sym: '▲', rate: 'Watch' },
-  r: { dot: '#D6493F', tint: '#FBE6E3', ink: '#8A2A22', sym: '■', rate: 'Review' },
-  n: { dot: '#9a958a', tint: '#EFEBE2', ink: '#4a4750', sym: '–', rate: 'No data' },
+  g: { dot: '#3F9D62', tint: '#E4F4E8', ink: '#1E5A33', sym: '●', rate: 'Within range' },
+  a: { dot: '#D9A441', tint: '#FBF1D6', ink: '#5C4410', sym: '▲', rate: 'Monitor' },
+  r: { dot: '#D6493F', tint: '#FBE6E3', ink: '#8A2A22', sym: '■', rate: 'Concern' },
+  n: { dot: '#9a958a', tint: '#EFEBE2', ink: '#4a4750', sym: '–', rate: 'Not assessed' },
 }
 
 export interface Card {
@@ -29,11 +29,11 @@ export interface Card {
   src: 'ai' | 'pen' | 'check' | 'mix'
 }
 
-const NO_DATA = 'Not enough writing to check this.'
+const NO_DATA = 'Not enough writing to assess this.'
 
 /** The eight skill cards of the design, scored by scoreAssessment (see scoring.ts). */
 export function buildCards(sc: Scoring, ai: AiAssessment | null, agg: AggregateMetrics, trace: TraceResult | undefined, shape: string, age: number, flipped: string[], dictation: { correct: number; total: number } | undefined, copy: { correct: number; total: number; mode: string } | undefined, aiMissing = false): Card[] {
-  const wait = aiMissing ? 'The AI review is not ready yet.' : NO_DATA
+  const wait = aiMissing ? 'Awaiting the AI reading of the samples.' : NO_DATA
   const aiLine = (keys: (keyof AiAssessment)[]) => {
     if (!ai) return null
     const items = keys.map((k) => ai[k] as { level: Level; explanation: string })
@@ -46,16 +46,20 @@ export function buildCards(sc: Scoring, ai: AiAssessment | null, agg: AggregateM
   }
   const lpm = agg.lettersPerMinute != null ? Math.round(agg.lettersPerMinute) : null
   const steady = agg.steadiness
-  const spell = [dictation ? `${dictation.correct} of ${dictation.total} dictated words` : '', copy && copy.mode === 'words' ? `${copy.correct} of ${copy.total} copied words` : ''].filter(Boolean).join(' and ')
+  const quality = steady >= 85 ? 'smooth, well-controlled line quality' : steady >= 72 ? 'mildly irregular line quality' : 'irregular, tremor-like line quality'
+  const spell = [dictation ? `dictation ${dictation.correct}/${dictation.total} words correct` : '', copy && copy.mode === 'words' ? `copying ${copy.correct}/${copy.total} words accurate` : ''].filter(Boolean).join('; ')
+  const pauses = agg.longPauseCount ? `; ${agg.longPauseCount} pause${agg.longPauseCount > 1 ? 's' : ''} longer than 5 seconds` : ''
   return [
     card('formation', 'Aa', 20, 'Letter formation and legibility', 'Letter formation', 'mix', aiLine(['letterFormation', 'legibility'])),
-    card('sizeLine', '≡', 26, 'Size and staying on the line', 'Size and line', 'mix', aiLine(['sizeConsistency', 'stayingOnLine'])),
-    card('tracing', '☆', 26, 'Tracing accuracy', 'Tracing', 'pen', trace ? `Stayed on the line ${Math.round(trace.acc)}% of the time and traced ${Math.round(trace.cov)}% of the ${shape}.` : null),
-    card('spacing', '↔', 26, 'Spacing', 'Spacing', 'mix', aiLine(['spacing'])),
-    card('reversals', 'b/d', 17, 'Letter reversals', 'Letter reversals', 'check', flipped.length ? `Written the wrong way round: ${flipped.join(', ')}.${age < 8 ? ' This is common before age 8.' : ''}` : 'No letters written the wrong way round.'),
-    card('speed', 'lpm', 16, 'Speed and pauses', 'Speed', 'pen', lpm != null ? `About ${lpm} letters a minute, with ${agg.longPauseCount} long pause${agg.longPauseCount === 1 ? '' : 's'}.` : null),
-    card('pen', '~', 28, 'Pen control', 'Pen control', 'pen', `Smoothness ${steady}/100${agg.pressureSupported ? `; pressure ${agg.pressureVariation * agg.avgPressure < 0.18 ? 'is even' : 'changes a lot'}` : ''}.`),
-    card('spelling', 'Abc', 17, 'Spelling', 'Spelling', 'check', spell ? `Spelled correctly: ${spell}.` : null),
+    card('sizeLine', '≡', 26, 'Letter sizing and baseline alignment', 'Sizing and alignment', 'mix', aiLine(['sizeConsistency', 'stayingOnLine'])),
+    card('tracing', '☆', 26, 'Visual-motor accuracy (tracing)', 'Tracing', 'pen', trace ? `Remained on the guide line ${Math.round(trace.acc)}% of the time; ${Math.round(trace.cov)}% of the ${shape} completed.` : null),
+    card('spacing', '↔', 26, 'Letter and word spacing', 'Spacing', 'mix', aiLine(['spacing'])),
+    card('reversals', 'b/d', 17, 'Letter reversals', 'Letter reversals', 'check', flipped.length
+      ? `Reversed letter forms observed: ${flipped.join(', ')}. ${age >= 8 ? 'Reversals that persist beyond about age 7–8 warrant monitoring.' : 'Reversals are still common at this age and usually resolve by about 7–8.'}`
+      : 'No reversed letter forms observed.'),
+    card('speed', 'lpm', 16, 'Handwriting speed', 'Speed', 'pen', lpm != null ? `Approximately ${lpm} letters per minute on the alphabet and copying tasks (typical copying speed at age ${age}: about ${speedNorm(age)})${pauses}.` : null),
+    card('pen', '~', 28, 'Pencil control (line quality and pressure)', 'Pencil control', 'pen', `Line smoothness ${steady}/100, ${quality}${agg.pressureSupported ? `; pen pressure ${agg.pressureVariation * agg.avgPressure < 0.18 ? 'consistent' : 'variable'}` : ''}.`),
+    card('spelling', 'Abc', 17, 'Spelling accuracy', 'Spelling', 'check', spell ? `${spell.charAt(0).toUpperCase()}${spell.slice(1)}.` : null),
   ]
 }
 
@@ -63,25 +67,30 @@ const OV: Record<OverallLevel, Lv> = { Typical: 'g', 'Some areas to watch': 'a',
 
 export interface OverallView { l: Lv; title: string; text: string; adjusted: boolean }
 
-const TITLE: Record<'g' | 'a' | 'r', OverallLevel> = { g: 'Typical', a: 'Some areas to watch', r: 'Recommend specialist review' }
+/** How each outcome is worded in the report (the AI uses its own short names). */
+export const TITLE: Record<'g' | 'a' | 'r', string> = {
+  g: 'Within the expected range',
+  a: 'Some difficulties: monitor and support',
+  r: 'Further assessment recommended',
+}
 
 /**
- * The overall verdict comes from the total score (75+ Typical, 45-74 Some areas to watch, under 45
- * specialist review). A strong average cannot hide a problem: any skill at "Review" or two at "Watch"
- * rule out "Typical", and three skills at "Review" mean specialist review.
+ * The outcome comes from the total score (75+ within the expected range, 45-74 some difficulties,
+ * under 45 further assessment). A strong average cannot hide a problem: any skill of concern or two
+ * to monitor rule out "within the expected range", and three skills of concern mean further assessment.
  */
 export function overallView(ai: AiAssessment | null, name: string, aiMissing: boolean, cards: Card[], sc: Scoring): OverallView {
   if (sc.missing.length)
     return {
-      l: 'n', title: 'Not all tasks were done', adjusted: false,
-      text: `${sc.missing.join(', ')} ${sc.missing.length > 1 ? 'were' : 'was'} not finished, so there is no total score. Retake the test and finish all four tasks.`,
+      l: 'n', title: 'Screening incomplete', adjusted: false,
+      text: `${sc.missing.join(', ')} ${sc.missing.length > 1 ? 'were' : 'was'} not completed. A total score is only given when all four tasks are completed, so please repeat the screening.`,
     }
   if (sc.total === null)
     return {
-      l: 'n', title: 'AI review not ready', adjusted: false,
+      l: 'n', title: 'Awaiting AI reading', adjusted: false,
       text: aiMissing || !ai
-        ? 'The pen measurements and your samples are below. The total score needs the AI reading of the letters and words, which is not available yet.'
-        : 'There was too little writing to give a total score. Retake the test and write a little more in each task.',
+        ? 'Pen measurements are shown below. The total score also needs the AI reading of the letters and words, which is not yet available.'
+        : 'There was too little writing to calculate a total score. Please repeat the screening.',
     }
   let l: 'g' | 'a' | 'r' = levelOf(sc.total)
   const reviews = cards.filter((c) => c.l === 'r').length
@@ -94,7 +103,7 @@ export function overallView(ai: AiAssessment | null, name: string, aiMissing: bo
   return {
     l, title: TITLE[l], adjusted,
     text: !ai ? `${name}'s writing was scored from the pen measurements and the checks below.`
-      : adjusted ? `${summary} Based on the weighted scores of all four tasks, the result is “${TITLE[l]}”.` : summary,
+      : adjusted ? `${summary} On the weighted scoring of all four tasks, the outcome is: ${TITLE[l].toLowerCase()}.` : summary,
   }
 }
 
@@ -108,28 +117,37 @@ export interface AssessmentView {
   flags: Card[]
 }
 
+/**
+ * Advice for each outcome, written to match UK practice: support starts in school (class teacher and
+ * SENCo), usually for about a term, before a referral to children's occupational therapy; an educational
+ * psychologist or specialist teacher is the route when spelling and written expression are affected.
+ * Referral routes vary by local area.
+ */
 const FALLBACK: Record<Lv, [string, string, string]> = {
-  g: ['Low concern', 'No professional evaluation needed now', 'Writing looks typical for this screening. Keep practising and re-screen in a few months.'],
-  a: ['Some concern', 'Monitor, evaluation if it continues', 'Practise the ideas below and re-screen in 4 to 6 weeks. If the same areas stay flagged, ask a teacher or doctor about an evaluation.'],
-  r: ['Higher concern', 'Professional evaluation recommended', "Several areas need attention. Share this report with your child's doctor or school, and ask about an occupational therapist or educational psychologist."],
-  n: ['Not enough data', 'Finish all tasks to get an assessment', 'The child needs to write more before this screening can give a result.'],
+  g: ['Low concern', 'No further assessment indicated at this time',
+    'Handwriting on this screening is within the expected range for age. Continue regular writing practice; re-screen in 6 to 12 months or sooner if new concerns arise.'],
+  a: ['Some concern', 'Monitor, with targeted support in school',
+    'Share this report with the class teacher and the school SENCo. Put targeted handwriting support in place for about one term (around 12 weeks), then re-screen. If the same difficulties persist, ask the SENCo about a referral to a children\'s occupational therapist.'],
+  r: ['Higher concern', 'Further assessment by a specialist recommended',
+    'Share this report with the class teacher and the school SENCo, who can arrange support and advise on referral. A children\'s occupational therapist can assess fine-motor, visual-motor and handwriting skills; if spelling or written expression is also affected, ask about a specialist teacher or educational psychologist assessment. Referral routes (school, GP or paediatrician) vary by area.'],
+  n: ['Not assessed', 'Complete all four tasks for an outcome', 'The screening needs all four tasks to be completed before an outcome can be given.'],
 }
 
 /** The "Assessment" block of the design: risk, referral advice, three group bars and flagged areas. */
 export function buildAssessment(ai: AiAssessment | null, cards: Card[], l: Lv, adjusted = false): AssessmentView {
+  // the advice is fixed, reviewed wording for each outcome (not generated), so it is always consistent
+  void ai; void adjusted
   const [risk, referral, next] = FALLBACK[l]
-  // if the verdict was raised, the AI's own advice no longer matches it
-  const own = adjusted ? undefined : ai?.assessment
   const groups: [string, string, number[]][] = [
-    ['Motor control', 'Line, tracing, pen pressure', [1, 2, 6]],
+    ['Motor control', 'Sizing and alignment, tracing, pencil control', [1, 2, 6]],
     ['Letters and spelling', 'Formation, reversals, spelling', [0, 4, 7]],
-    ['Pace and spacing', 'Speed, pauses, word gaps', [3, 5]],
+    ['Spacing and speed', 'Letter and word spacing, writing speed', [3, 5]],
   ]
   return {
     l,
-    risk: own?.risk ?? risk,
-    referral: own?.referral ?? referral,
-    nextSteps: own?.nextSteps ?? next,
+    risk,
+    referral,
+    nextSteps: next,
     groups: groups.map(([title, sub, ix]) => {
       const ks = ix.map((i) => cards[i]).filter((c) => c && c.score !== null && c.weight > 0)
       const w = ks.reduce((a, c) => a + c.weight, 0)

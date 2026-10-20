@@ -31,10 +31,10 @@ interface Props {
 }
 
 const TILE: Record<TileState, { label: string; bg: string; bd: string; ink: string; mark: string }> = {
-  ok: { label: 'written', bg: '#E4F4E8', bd: '#3F9D62', ink: '#1E5A33', mark: '' },
-  missing: { label: 'not found', bg: '#FBE6E3', bd: '#D6493F', ink: '#8A2A22', mark: '' },
-  flipped: { label: 'wrong way round', bg: '#FBF1D6', bd: '#D9A441', ink: '#5C4410', mark: '↺' },
-  misshapen: { label: 'badly formed', bg: '#FBF1D6', bd: '#D9A441', ink: '#5C4410', mark: '~' },
+  ok: { label: 'produced', bg: '#E4F4E8', bd: '#3F9D62', ink: '#1E5A33', mark: '' },
+  missing: { label: 'not produced', bg: '#FBE6E3', bd: '#D6493F', ink: '#8A2A22', mark: '' },
+  flipped: { label: 'reversed', bg: '#FBF1D6', bd: '#D9A441', ink: '#5C4410', mark: '↺' },
+  misshapen: { label: 'poorly formed', bg: '#FBF1D6', bd: '#D9A441', ink: '#5C4410', mark: '~' },
 }
 const WORD_STYLE: Record<'ok' | 'reversal' | 'wrong' | 'missing' | 'extra', React.CSSProperties> = {
   ok: { background: '#E4F4E8', color: '#1E5A33' },
@@ -128,13 +128,13 @@ export function ResultsScreen(p: Props) {
       <div ref={pageRef} className="absolute inset-x-0 bottom-0 top-[184px] flex flex-col gap-[18px] overflow-y-auto px-7 pb-10 pt-[6px]">
         {p.demo && (
           <div className="rounded-2xl border-[3px] border-concern bg-concern-tint px-4 py-2 text-[18px] font-bold text-concern-ink">
-            Demo mode: the AI has not looked at {name}'s writing. Skills marked “Example” are made-up sample results, and the samples below show pen measurements only. Sign in for a real assessment.
+            Demo mode: {name}'s samples were not read by the AI. Ratings marked “Example” are illustrative only and the task observations show pen measurements only. Sign in for a real screening.
           </div>
         )}
         {p.aiMissing && (
           <div className="flex items-center gap-3 rounded-2xl border-[3px] border-watch bg-watch-tint px-4 py-3 text-[18px] font-bold text-watch-ink">
             <div className="flex-1">
-              {p.aiStatus === 'running' ? 'The AI review is still running. This page fills in by itself when it is ready.' : 'The AI review did not finish.'}
+              {p.aiStatus === 'running' ? 'The AI reading of the samples is still in progress. This page updates automatically when it is ready.' : 'The AI reading of the samples did not complete.'}
             </div>
             {p.aiStatus !== 'running' && (
               <button data-pdf-skip onClick={p.onRetryAi} className="h-12 rounded-[24px] bg-pink px-5 text-[18px] font-bold text-white">Try AI review again</button>
@@ -167,7 +167,7 @@ export function ResultsScreen(p: Props) {
         {/* how the total is worked out */}
         <div className={`${card} flex animate-fade-up flex-col gap-3 px-[22px] py-5`} style={{ animationDelay: '.25s' }}>
           <div className="text-[21px] font-bold">How the total score is worked out</div>
-          <div className="text-[15px] leading-[1.4] text-ink">Each task gets a score out of 100 from the handwriting signs it shows. The total adds up each task score × how much that task counts.</div>
+          <div className="text-[15px] leading-[1.4] text-ink">Each task is scored out of 100 from the handwriting features it assesses. The total is the sum of each task score multiplied by that task's weighting.</div>
           <div className="grid grid-cols-[minmax(0,1fr)_80px_90px_80px] items-center gap-x-3 gap-y-2 text-[17px]">
             <div className="text-[14px] font-bold text-ink">Task</div>
             <div className="text-right text-[14px] font-bold text-ink">Score</div>
@@ -189,12 +189,12 @@ export function ResultsScreen(p: Props) {
             <div className="border-t-2 border-[#F6E3F9] pt-2 text-right text-[20px] font-bold" style={{ color: O.ink }}>{score ?? '–'}</div>
           </div>
           <div className="text-[14px] leading-[1.4] text-ink">
-            75–100 On track · 45–74 Watch · 0–44 Review.
-            {ov.l !== 'n' && score !== null && levelOf(score) !== ov.l && ' The result is stricter than the total because some skills on their own need attention.'}
+            75–100 Within range · 45–74 Monitor · 0–44 Concern.
+            {ov.l !== 'n' && score !== null && levelOf(score) !== ov.l && ' The outcome is more cautious than the total because individual skills of concern are not averaged away.'}
           </div>
         </div>
 
-        <div className={h2}>Assessment</div>
+        <div className={h2}>Screening outcome</div>
         <div className={`${card} flex animate-fade-up flex-col gap-4 px-[22px] py-5`} style={{ animationDelay: '.3s' }}>
           <div className="flex items-center gap-4 rounded-[22px] px-[18px] py-4" style={{ background: A.tint }}>
             <div className="flex h-[58px] w-[58px] flex-none items-center justify-center rounded-full text-[30px] font-bold text-[#201a10]" style={{ background: A.dot }}>{A.sym}</div>
@@ -225,11 +225,11 @@ export function ResultsScreen(p: Props) {
               </div>
             </div>
           )}
-          <div className="text-[14px] leading-[1.4] text-ink">Screening result only. It cannot diagnose dysgraphia, dyslexia or motor coordination difficulties. Only a qualified professional can do that.</div>
+          <div className="text-[14px] leading-[1.4] text-ink">Screening outcome only, based on four short tasks. It cannot diagnose a specific learning difficulty or developmental coordination disorder; that requires assessment by a qualified professional.</div>
         </div>
 
         {/* skills */}
-        <div className={h2}>Skill breakdown</div>
+        <div className={h2}>Skill profile</div>
         <div className="grid grid-cols-2 gap-[14px]">
           {cards.map((k, ci) => {
             const L = LV[k.l]
@@ -254,7 +254,7 @@ export function ResultsScreen(p: Props) {
         </div>
 
         {/* task by task */}
-        <div className={h2}>Writing samples, task by task</div>
+        <div className={h2}>Task observations</div>
         <div className="flex flex-col gap-[14px]">
           {details.map((d, di) => {
             const ts = sc.tasks.find((t) => t.taskId === d.r.taskId)
@@ -322,16 +322,16 @@ export function ResultsScreen(p: Props) {
                         <div className="flex flex-wrap gap-x-3 text-[12px] text-ink">
                           {(['ok', 'missing', 'flipped', 'misshapen'] as TileState[]).map((k) => <span key={k}><span style={{ color: TILE[k].bd }}>■</span> {TILE[k].label}</span>)}
                         </div>
-                        <div className="text-[14px] text-ink">Read as: <span className="font-hand text-[19px] text-[#1d1a2b]">{d.letters.read.join(' ') || '–'}</span></div>
+                        <div className="text-[14px] text-ink">AI reading: <span className="font-hand text-[19px] text-[#1d1a2b]">{d.letters.read.join(' ') || '–'}</span></div>
                       </div>
                     )}
                     {d.copy && (
                       <div className="flex flex-col gap-1">
-                        <div className="rounded-xl bg-[#FFF6FA] px-3 py-1 text-[15px]"><span className="text-ink">Child wrote: </span><span className="font-hand text-[21px]">“{d.written}”</span></div>
+                        <div className="rounded-xl bg-[#FFF6FA] px-3 py-1 text-[15px]"><span className="text-ink">Child's copy: </span><span className="font-hand text-[21px]">“{d.written}”</span></div>
                         {d.copy.mode === 'words' && <div className="flex flex-wrap gap-[6px]">
                           {d.copy.ops.map((o, i) => (
                             <div key={i} className="rounded-xl px-[10px] py-[3px] text-[14px] font-bold" style={WORD_STYLE[o.kind]}>
-                              {o.kind === 'ok' ? `✓ ${o.expected}` : o.kind === 'reversal' ? `↺ ${o.expected} → ${o.written}` : o.kind === 'wrong' ? `✗ ${o.expected} → ${o.written}` : o.kind === 'missing' ? `✗ ${o.expected} (left out)` : `+ ${o.written} (extra)`}
+                              {o.kind === 'ok' ? `✓ ${o.expected}` : o.kind === 'reversal' ? `↺ ${o.expected} → ${o.written}` : o.kind === 'wrong' ? `✗ ${o.expected} → ${o.written}` : o.kind === 'missing' ? `✗ ${o.expected} (omitted)` : `+ ${o.written} (added)`}
                             </div>
                           ))}
                         </div>}
@@ -366,7 +366,7 @@ export function ResultsScreen(p: Props) {
 
         {p.ai && (
           <>
-            <div className={h2}>Practice ideas</div>
+            <div className={h2}>Recommendations</div>
             <div className="grid grid-cols-1 gap-[14px]">
               {p.ai.tips.map((t, i) => (
                 <div key={i} style={{ animationDelay: `${0.2 + i * 0.12}s` }} className={`${card} flex animate-fade-up gap-4 px-[22px] py-[18px]`}>
@@ -378,6 +378,14 @@ export function ResultsScreen(p: Props) {
           </>
         )}
 
+        <div className={h2}>About this screening</div>
+        <div className={`${card} flex flex-col gap-3 px-[22px] py-5 text-[16px] leading-[1.45]`}>
+          <div><span className="font-bold">What was assessed. </span>Four short tasks: the lowercase alphabet from memory (letter recall and formation), copying a sentence (copying accuracy, spacing and speed), dictation of five words (spelling and writing without a model) and tracing a shape (visual-motor control).</div>
+          <div><span className="font-bold">How it was scored. </span>Letters and words are checked against the expected answers. Letter sizing, baseline alignment, spacing, line quality, pen pressure and speed are measured from the stylus data, and letter formation, sizing and spacing also include an AI rating of the samples. The features follow those used in standardised handwriting assessments (such as the quality criteria of the BHK and the speed tasks of the DASH), but these scores are not standardised and cannot be compared with those tests.</div>
+          <div><span className="font-bold">Interpreting the results. </span>Letter reversals are common until about age 7 to 8 and are only treated as a concern after that. Speed is compared with published copying-speed guidance for the child's age. A single area to monitor is common and is not in itself a cause for concern.</div>
+          <div><span className="font-bold">Limitations. </span>This is one short sample on a tablet; performance varies with fatigue, attention and familiarity with the stylus. Handwriting difficulties can have several causes, including fine-motor or coordination difficulties (such as developmental coordination disorder), visual-motor integration, attention, or spelling and language difficulties. Identifying the cause requires assessment by a qualified professional.</div>
+        </div>
+
         <div data-pdf-skip className="mt-2 grid grid-cols-3 gap-3">
           <button onClick={save} disabled={saving || p.saved || !p.canSave} className="flex h-[62px] items-center justify-center rounded-[30px] bg-[rgba(217,22,86,0.8)] px-3 text-[21px] font-bold text-white shadow-[0_4px_4px_rgba(0,0,0,.25)] disabled:opacity-50">{p.saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save report'}</button>
           <button onClick={pdf} className="flex h-[62px] items-center justify-center rounded-[30px] border-[3px] border-pink bg-white px-3 text-[21px] font-bold text-pink-dark">Share as PDF</button>
@@ -387,7 +395,7 @@ export function ResultsScreen(p: Props) {
         {!p.canSave && !p.saved && <div data-pdf-skip className="text-[17px] text-ink">{p.demo ? 'Demo mode: nothing is stored.' : 'Nothing to save yet.'}</div>}
         {p.saved && <button data-pdf-skip className="self-start text-[18px] font-bold text-concern-ink underline" onClick={() => setConfirm('delete')}>Delete this child's data</button>}
         <div className="border-t-2 border-[#EECBF4] pt-3 text-[17px] leading-[1.5] text-ink">
-          This is a screening tool, not a medical diagnosis. Pen measurements (speed, pauses, pressure, tracing) come from your stylus data; the other skills are judged by AI from the writing samples and should be checked by an adult.
+          This is a screening, not a diagnostic assessment. It does not diagnose dysgraphia (specific learning disorder with impairment in written expression), dyslexia or developmental coordination disorder. Results should be interpreted by a qualified professional alongside the child's everyday classroom writing.
         </div>
       </div>
 

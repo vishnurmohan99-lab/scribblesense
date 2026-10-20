@@ -32,12 +32,17 @@ export const TRAIT_WEIGHT: Record<TaskId, Partial<Record<SkillKey, number>>> = {
 }
 
 export const SKILL_NAME: Record<SkillKey, string> = {
-  formation: 'Letter formation', sizeLine: 'Size and line', tracing: 'Tracing', spacing: 'Spacing',
-  reversals: 'Reversals', speed: 'Speed', pen: 'Pen control', spelling: 'Spelling',
+  formation: 'Letter formation', sizeLine: 'Sizing and alignment', tracing: 'Visual-motor accuracy', spacing: 'Spacing',
+  reversals: 'Letter reversals', speed: 'Handwriting speed', pen: 'Pencil control', spelling: 'Spelling accuracy',
 }
 
-/** Typical handwriting speed (letters a minute) by age, a rough guide from UK handwriting-speed norms. */
-const SPEED_NORM: Record<number, number> = { 6: 12, 7: 18, 8: 25, 9: 32, 10: 40, 11: 47, 12: 53 }
+/**
+ * Typical copying speed (letters a minute) by age. Guidance only, drawn from published copying norms:
+ * Hedderly (1995) about 45 / 52 / 60 at ages 9 / 10 / 11, and Amundson's grade ranges (about 4-5 words a
+ * minute in year 1-2 rising to 10-15 by year 5-6). A formal test such as the DASH-2 gives standard scores.
+ */
+const SPEED_NORM: Record<number, number> = { 6: 20, 7: 27, 8: 35, 9: 43, 10: 50, 11: 57, 12: 62 }
+export const speedNorm = (age: number) => SPEED_NORM[Math.max(6, Math.min(12, age))]
 
 export interface Trait { key: SkillKey; score: number; /** share within the task after missing traits are left out */ weight: number; note: string }
 export interface TaskScore {
@@ -107,7 +112,7 @@ export function scoreAssessment(opts: {
   // reversals are judged over the whole test: the same letter backwards in every task is one habit, not three
   const flipped = new Set<string>(details.flatMap((d) => d.flipped))
   const allFlips = [...flipped]
-  const reversal: [number, string] = [reversalScore(flipped.size, age), allFlips.length ? `Across all tasks: ${allFlips.join(', ')} the wrong way round` : 'None the wrong way round']
+  const reversal: [number, string] = [reversalScore(flipped.size, age), allFlips.length ? `Reversed forms across all tasks: ${allFlips.join(', ')}` : 'No reversed letter forms']
 
   const taskScores: TaskScore[] = tasks.map((def) => {
     const r = results.find((x) => x.taskId === def.id)
@@ -120,46 +125,46 @@ export function scoreAssessment(opts: {
     // pen control: smoothness, plus how even the pressure is when the pen reports it
     const sd = m.pressureVariation * m.avgPressure
     raw.pen = [clamp(steadyScore(m.steadiness) - (m.pressureSupported ? Math.max(0, 75 - pressureScore(sd)) * 0.5 : 0)),
-      `Smoothness ${m.steadiness}/100 (${s.shakiness})${m.pressureSupported ? `, pressure ${sd < 0.18 ? 'even' : 'uneven'}` : ''}`]
+      `Line smoothness ${m.steadiness}/100 (${s.shakiness === 'steady' ? 'controlled' : s.shakiness === 'slightly shaky' ? 'mildly irregular' : 'irregular'})${m.pressureSupported ? `, pressure ${sd < 0.18 ? 'consistent' : 'variable'}` : ''}`]
 
     if (def.id === 'tracing') {
       const t = r.trace
-      raw.tracing = [t ? t.acc * 0.6 + t.cov * 0.4 : null, t ? `${round(t.acc)}% on the line, ${round(t.cov)}% of the ${def.shape} traced` : 'Not traced']
+      raw.tracing = [t ? t.acc * 0.6 + t.cov * 0.4 : null, t ? `${round(t.acc)}% within the guide line, ${round(t.cov)}% of the ${def.shape} completed` : 'Not traced']
     } else {
       const line = s.baselinePct !== null && s.heightPct !== null ? lineScore((s.baselinePct + s.heightPct) / 2) : null
-      raw.sizeLine = [blend([[line, 0.7], [aiSize, 0.3]]), s.baselinePct !== null ? `${s.baselinePct}% on the baseline, ${s.heightPct}% the right height` : 'Too little writing to measure']
+      raw.sizeLine = [blend([[line, 0.7], [aiSize, 0.3]]), s.baselinePct !== null ? `${s.baselinePct}% on the baseline, ${s.heightPct}% correctly sized` : 'Too little writing to measure']
       const gap = s.spacingVariationPct !== null ? spacingScore(s.spacingVariationPct) : null
-      raw.spacing = [blend([[gap, 0.6], [aiSpacing, 0.4]]), s.spacingVariationPct !== null ? `Gaps vary by ${s.spacingVariationPct}%` : 'Too little writing to measure']
+      raw.spacing = [blend([[gap, 0.6], [aiSpacing, 0.4]]), s.spacingVariationPct !== null ? `Letter spacing varies by ${s.spacingVariationPct}%` : 'Too little writing to measure']
     }
 
     if (def.countsLetters && m.lettersPerMinute != null) {
-      const norm = SPEED_NORM[Math.max(6, Math.min(12, age))]
+      const norm = speedNorm(age)
       const sp = clamp(Math.min(100, (100 * m.lettersPerMinute) / norm - 8) - 10 * Math.max(0, m.longPauseCount - 1))
-      raw.speed = [sp, `About ${round(m.lettersPerMinute)} letters a minute (typical at ${age}: about ${norm})${m.longPauseCount ? `, ${m.longPauseCount} long pause${m.longPauseCount > 1 ? 's' : ''}` : ''}`]
+      raw.speed = [sp, `About ${round(m.lettersPerMinute)} letters per minute (typical at age ${age}: about ${norm})${m.longPauseCount ? `, ${m.longPauseCount} long pause${m.longPauseCount > 1 ? 's' : ''}` : ''}`]
     }
 
     if (def.id === 'letters' && d.letters && def.expectedLetters) {
       const L = d.letters, n = def.expectedLetters.length
       const found = n - L.missing.length
       const bad = L.misshapen.filter((c) => !L.missing.includes(c)).length
-      raw.formation = [blend([[accuracyScore((found - 0.5 * bad) / n), 0.6], [aiFormation, 0.4]]), `${found} of ${n} letters written${bad ? `, ${bad} badly formed` : ''}`]
+      raw.formation = [blend([[accuracyScore((found - 0.5 * bad) / n), 0.6], [aiFormation, 0.4]]), `${found} of ${n} letters produced${bad ? `, ${bad} poorly formed` : ''}`]
       raw.reversals = reversal
     } else if (def.id === 'letters') {
-      raw.formation = [aiFormation, 'AI view of the letter shapes']
+      raw.formation = [aiFormation, 'AI rating of letter formation']
     }
 
     if (def.id === 'copy') {
       const c = d.copy
       const letters = c ? accuracyScore(c.lettersRight / Math.max(1, c.lettersTotal)) : null
-      raw.formation = [blend([[letters, 0.6], [aiFormation, 0.4]]), c ? `${c.lettersRight} of ${c.lettersTotal} letters copied in order` : 'AI view of the letter shapes']
-      if (c) raw.spelling = [c.mode === 'letters' ? letters : spellingScore(c.correct / c.total), c.mode === 'letters' ? 'Word gaps unclear, judged letter by letter' : `${c.correct} of ${c.total} words copied correctly`]
+      raw.formation = [blend([[letters, 0.6], [aiFormation, 0.4]]), c ? `${c.lettersRight} of ${c.lettersTotal} letters reproduced in sequence` : 'AI rating of letter formation']
+      if (c) raw.spelling = [c.mode === 'letters' ? letters : spellingScore(c.correct / c.total), c.mode === 'letters' ? 'Word boundaries unclear, assessed letter by letter' : `${c.correct} of ${c.total} words copied accurately`]
       raw.reversals = reversal
     }
 
     if (def.id === 'dictation') {
       const dc = d.dictation
       if (dc) raw.spelling = [spellingScore(dc.correct / dc.total), `${dc.correct} of ${dc.total} words spelled correctly`]
-      raw.formation = [aiFormation, 'AI view of the letter shapes']
+      raw.formation = [aiFormation, 'AI rating of letter formation']
       raw.reversals = reversal
     }
 
