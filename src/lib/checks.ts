@@ -83,6 +83,16 @@ function reversalOnly(expected: string, written: string): string[] | null {
   return out
 }
 
+/**
+ * The AI sometimes names the letter it saw ("z") instead of the letter that was reversed ("s").
+ * Map such a letter back to the one the child was asked to write.
+ */
+export function normalizeFlips(flips: string[], expectedText: string): string[] {
+  const text = expectedText.toLowerCase()
+  return Array.from(new Set(flips.map((f) => f.trim().toLowerCase()).filter((f) => /^[a-z]$/.test(f)).map((f) =>
+    text.includes(f) ? f : Object.keys(MIRROR).find((k) => MIRROR[k].includes(f) && text.includes(k)) ?? f)))
+}
+
 const rank: Record<Lv, number> = { n: -1, g: 0, a: 1, r: 2 }
 export const worse = (a: Lv, b: Lv): Lv => (rank[b] > rank[a] ? b : a)
 
@@ -106,8 +116,15 @@ export function checkLetters(expected: string[], rep: TaskReport | undefined, ag
   const flipped = singleLetters(rep.flipped).map(norm)
   // a letter the AI calls reversed but transcribed as its mirror ("z" for a backwards s) was written:
   // that token counts for the reversed letter, not for the mirror letter
-  for (const f of flipped) {
-    if (read.some((c) => norm(c) === f)) continue
+  for (let i = 0; i < flipped.length; i++) {
+    const f = flipped[i]
+    if (read.some((c) => norm(c) === f)) {
+      // read as f and flagged as reversed, while its mirror image was never written ("z" flagged, no s):
+      // that shape is the mirror letter written the wrong way round
+      const m = (MIRROR[f.toLowerCase()] ?? []).slice(0, 1).map(norm).find((x) => expected.some((e) => norm(e) === x) && !read.some((c) => norm(c) === x) && !flipped.includes(x))
+      if (m && read.filter((c) => norm(c) === f).length === 1) { read[read.findIndex((c) => norm(c) === f)] = m; flipped[i] = m }
+      continue
+    }
     const k = read.findIndex((c) => !!MIRROR[f.toLowerCase()]?.includes(c.toLowerCase()))
     if (k >= 0) read[k] = f
   }

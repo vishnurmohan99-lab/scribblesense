@@ -1,7 +1,7 @@
 import type { AiAssessment, Level, TaskResult } from '../types'
 import type { TaskDef } from './tasks'
 import type { Lv } from './cards'
-import { checkCopy, checkDictation, checkLetters, worse, type CopyCheck, type DictationCheck, type LetterCheck } from './checks'
+import { checkCopy, checkDictation, checkLetters, normalizeFlips, worse, type CopyCheck, type DictationCheck, type LetterCheck } from './checks'
 
 export interface DetailRow {
   kind: string
@@ -121,7 +121,7 @@ export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: Ai
           wrong.length ? `Copied wrongly: ${list(wrong)}` : '', missing.length ? `Left out: ${list(missing)}` : '', extra.length ? `Added: ${list(extra)}` : '',
         ].filter(Boolean).join('. ') + '.')
       }
-      const flips = Array.from(new Set([...(copy?.reversed ?? []), ...(rep?.flipped ?? [])]))
+      const flips = normalizeFlips([...(copy?.reversed ?? []), ...(rep?.flipped ?? [])], def.sentence)
       if (flips.length) chk('reversed', age >= 8 ? 'a' : 'g', `${list(flips)} written the wrong way round.${age < 8 ? ' (Common at this age.)' : ''}`)
       copyFlips = flips
     }
@@ -133,7 +133,7 @@ export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: Ai
         const wrong = dictation.words.filter((w) => !w.correct).map((w) => (w.written ? `“${w.expected}” as “${w.written}”${mirrorNote(w.mirrored)}` : `“${w.expected}” not written`))
         chk('spelling', dictation.level, wrong.length ? `Spelled wrongly: ${list(wrong)}.` : 'Every word was spelled correctly.')
       }
-      const flips = Array.from(new Set([...(dictation?.reversed ?? []), ...(rep?.flipped ?? [])]))
+      const flips = normalizeFlips([...(dictation?.reversed ?? []), ...(rep?.flipped ?? [])], def.words.join(' '))
       if (flips.length) chk('reversed', age >= 8 ? 'a' : 'g', `${list(flips)} written the wrong way round.${age < 8 ? ' (Common at this age.)' : ''}`)
       dictFlips = flips
     }

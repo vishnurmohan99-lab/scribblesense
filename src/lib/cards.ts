@@ -1,5 +1,6 @@
 import type { AiAssessment, Level, OverallLevel, TraceResult } from '../types'
 import type { AggregateMetrics } from './metrics'
+import { levelOf, type Scoring, type SkillKey } from './scoring'
 
 export type Lv = 'g' | 'a' | 'r' | 'n'
 
@@ -12,6 +13,7 @@ export const LV: Record<Lv, { dot: string; tint: string; ink: string; sym: strin
 }
 
 export interface Card {
+  key: SkillKey
   glyph: string
   gs: number
   title: string
@@ -20,60 +22,40 @@ export interface Card {
   l: Lv
   /** 0-100, higher is better; null when there is no data */
   score: number | null
+  /** share of the total score, 0-1 */
+  weight: number
   line: string
-  src: 'ai' | 'pen'
+  /** ai = AI review, pen = measured, check = reading compared with the answer, mix = AI + measured */
+  src: 'ai' | 'pen' | 'check' | 'mix'
 }
 
-/** Default score for a level when no number is available (same values as the design prototype). */
-export const LEVEL_SCORE: Record<Lv, number | null> = { g: 88, a: 58, r: 28, n: null }
-
-const fromAi = (l: Level): Lv => (l === 'good' ? 'g' : l === 'watch' ? 'a' : 'r')
-const rank: Record<Lv, number> = { g: 0, a: 1, r: 2, n: -1 }
 const NO_DATA = 'Not enough writing to check this.'
 
-/** The eight skill cards of the design. Some come from the AI's review, some from pen data. */
-export function buildCards(ai: AiAssessment | null, agg: AggregateMetrics, trace: TraceResult | undefined, shape: string, aiMissing = false): Card[] {
-  const aiCard = (glyph: string, gs: number, title: string, short: string, keys: (keyof AiAssessment)[]): Card => {
-    if (!ai) return { glyph, gs, title, short, l: 'n', score: null, line: aiMissing ? 'The AI review is not ready yet.' : NO_DATA, src: 'ai' }
-    const items = keys.map((k) => ai[k] as { level: Level; explanation: string; score?: number })
-    const worst = items.reduce((a, b) => (rank[fromAi(b.level)] > rank[fromAi(a.level)] ? b : a))
-    const nums = items.map((i) => i.score).filter((n): n is number => typeof n === 'number')
-    const l = fromAi(worst.level)
-    const score = nums.length === items.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : LEVEL_SCORE[l]
-    return { glyph, gs, title, short, l, score, line: worst.explanation, src: 'ai' }
+/** The eight skill cards of the design, scored by scoreAssessment (see scoring.ts). */
+export function buildCards(sc: Scoring, ai: AiAssessment | null, agg: AggregateMetrics, trace: TraceResult | undefined, shape: string, age: number, flipped: string[], dictation: { correct: number; total: number } | undefined, copy: { correct: number; total: number; mode: string } | undefined, aiMissing = false): Card[] {
+  const wait = aiMissing ? 'The AI review is not ready yet.' : NO_DATA
+  const aiLine = (keys: (keyof AiAssessment)[]) => {
+    if (!ai) return null
+    const items = keys.map((k) => ai[k] as { level: Level; explanation: string })
+    const order: Record<Level, number> = { good: 0, watch: 1, concern: 2 }
+    return items.reduce((a, b) => (order[b.level] > order[a.level] ? b : a)).explanation
   }
-
-  let tracing: Card = { glyph: '☆', gs: 26, title: 'Tracing accuracy', short: 'Tracing', l: 'n', score: null, line: NO_DATA, src: 'pen' }
-  if (trace) {
-    const l: Lv = trace.acc >= 80 && trace.cov >= 80 ? 'g' : trace.acc >= 55 && trace.cov >= 50 ? 'a' : 'r'
-    tracing = { ...tracing, l, score: Math.round((trace.acc + trace.cov) / 2), line: `Stayed on the line ${Math.round(trace.acc)}% of the time and traced ${Math.round(trace.cov)}% of the ${shape}.` }
+  const card = (key: SkillKey, glyph: string, gs: number, title: string, short: string, src: Card['src'], line: string | null): Card => {
+    const { score, weight } = sc.skills[key]
+    return { key, glyph, gs, title, short, src, weight, score, l: score === null ? 'n' : levelOf(score), line: score === null ? wait : line ?? NO_DATA }
   }
-
-  let speed: Card = { glyph: 'lpm', gs: 16, title: 'Speed and pauses', short: 'Speed', l: 'n', score: null, line: NO_DATA, src: 'pen' }
-  if (agg.lettersPerMinute != null) {
-    const lpm = Math.round(agg.lettersPerMinute)
-    const p = agg.longPauseCount
-    const l: Lv = lpm < 6 || p >= 5 ? 'r' : lpm < 12 || p >= 2 ? 'a' : 'g'
-    speed = { ...speed, l, score: LEVEL_SCORE[l], line: `About ${lpm} letters a minute, with ${p} long pause${p === 1 ? '' : 's'}.` }
-  }
-
-  let pressure: Card = { glyph: '~', gs: 28, title: 'Pen pressure and grip', short: 'Pressure', l: 'n', score: null, line: NO_DATA, src: 'pen' }
-  if (!agg.pressureSupported) pressure = { ...pressure, line: 'No pressure data. Use a stylus on a tablet.' }
-  else {
-    const sd = agg.pressureVariation * agg.avgPressure
-    const l: Lv = sd < 0.18 ? 'g' : sd < 0.28 ? 'a' : 'r'
-    pressure = { ...pressure, l, score: LEVEL_SCORE[l], line: l === 'g' ? 'Pressure is even and the pen is held steadily.' : 'Pressure changes a lot while writing.' }
-  }
-
+  const lpm = agg.lettersPerMinute != null ? Math.round(agg.lettersPerMinute) : null
+  const steady = agg.steadiness
+  const spell = [dictation ? `${dictation.correct} of ${dictation.total} dictated words` : '', copy && copy.mode === 'words' ? `${copy.correct} of ${copy.total} copied words` : ''].filter(Boolean).join(' and ')
   return [
-    aiCard('Aa', 20, 'Letter formation and legibility', 'Letter formation', ['letterFormation', 'legibility']),
-    aiCard('≡', 26, 'Size and staying on the line', 'Size and line', ['sizeConsistency', 'stayingOnLine']),
-    tracing,
-    aiCard('↔', 26, 'Spacing', 'Spacing', ['spacing']),
-    aiCard('b/d', 17, 'Letter reversals', 'Letter reversals', ['letterReversals']),
-    speed,
-    pressure,
-    aiCard('Abc', 17, 'Spelling', 'Spelling', ['spelling']),
+    card('formation', 'Aa', 20, 'Letter formation and legibility', 'Letter formation', 'mix', aiLine(['letterFormation', 'legibility'])),
+    card('sizeLine', '≡', 26, 'Size and staying on the line', 'Size and line', 'mix', aiLine(['sizeConsistency', 'stayingOnLine'])),
+    card('tracing', '☆', 26, 'Tracing accuracy', 'Tracing', 'pen', trace ? `Stayed on the line ${Math.round(trace.acc)}% of the time and traced ${Math.round(trace.cov)}% of the ${shape}.` : null),
+    card('spacing', '↔', 26, 'Spacing', 'Spacing', 'mix', aiLine(['spacing'])),
+    card('reversals', 'b/d', 17, 'Letter reversals', 'Letter reversals', 'check', flipped.length ? `Written the wrong way round: ${flipped.join(', ')}.${age < 8 ? ' This is common before age 8.' : ''}` : 'No letters written the wrong way round.'),
+    card('speed', 'lpm', 16, 'Speed and pauses', 'Speed', 'pen', lpm != null ? `About ${lpm} letters a minute, with ${agg.longPauseCount} long pause${agg.longPauseCount === 1 ? '' : 's'}.` : null),
+    card('pen', '~', 28, 'Pen control', 'Pen control', 'pen', `Smoothness ${steady}/100${agg.pressureSupported ? `; pressure ${agg.pressureVariation * agg.avgPressure < 0.18 ? 'is even' : 'changes a lot'}` : ''}.`),
+    card('spelling', 'Abc', 17, 'Spelling', 'Spelling', 'check', spell ? `Spelled correctly: ${spell}.` : null),
   ]
 }
 
@@ -84,63 +66,36 @@ export interface OverallView { l: Lv; title: string; text: string; adjusted: boo
 const TITLE: Record<'g' | 'a' | 'r', OverallLevel> = { g: 'Typical', a: 'Some areas to watch', r: 'Recommend specialist review' }
 
 /**
- * The overall verdict. It follows the AI, but is never milder than the skill cards show
- * (any "Review" or two "Watch" cards rule out "Typical"; three "Review" cards mean specialist review).
+ * The overall verdict comes from the total score (75+ Typical, 45-74 Some areas to watch, under 45
+ * specialist review). A strong average cannot hide a problem: any skill at "Review" or two at "Watch"
+ * rule out "Typical", and three skills at "Review" mean specialist review.
  */
-export function overallView(ai: AiAssessment | null, name: string, aiMissing = false, cards: Card[] = []): OverallView {
-  if (!ai && aiMissing)
+export function overallView(ai: AiAssessment | null, name: string, aiMissing: boolean, cards: Card[], sc: Scoring): OverallView {
+  if (sc.missing.length)
+    return {
+      l: 'n', title: 'Not all tasks were done', adjusted: false,
+      text: `${sc.missing.join(', ')} ${sc.missing.length > 1 ? 'were' : 'was'} not finished, so there is no total score. Retake the test and finish all four tasks.`,
+    }
+  if (sc.total === null)
     return {
       l: 'n', title: 'AI review not ready', adjusted: false,
-      text: 'The pen measurements and your samples are below. The AI part (letters, spelling, reversals and the summary) is not available yet.',
+      text: aiMissing || !ai
+        ? 'The pen measurements and your samples are below. The total score needs the AI reading of the letters and words, which is not available yet.'
+        : 'There was too little writing to give a total score. Retake the test and write a little more in each task.',
     }
-  if (!ai)
-    return {
-      l: 'n', title: 'Not enough writing yet', adjusted: false,
-      text: 'There was too little writing to give a summary. Retake the test and write a little more in each task.',
-    }
-  const base = OV[ai.overall.level]
+  let l: 'g' | 'a' | 'r' = levelOf(sc.total)
   const reviews = cards.filter((c) => c.l === 'r').length
   const watches = cards.filter((c) => c.l === 'a').length
-  let l: 'g' | 'a' | 'r' = base as 'g' | 'a' | 'r'
   if (l === 'g' && (reviews >= 1 || watches >= 2)) l = 'a'
   if (l === 'a' && reviews >= 3) l = 'r'
-  const adjusted = l !== base
-  const summary = ai.overall.summary.replace(/\bThe child\b/g, name)
+  const fromAi = ai ? OV[ai.overall.level] : null
+  const adjusted = fromAi !== null && l !== fromAi
+  const summary = ai ? ai.overall.summary.replace(/\bThe child\b/g, name) : ''
   return {
     l, title: TITLE[l], adjusted,
-    text: adjusted ? `${summary} The detailed checks below found more difficulty than this summary suggests, so the result has been raised to "${TITLE[l]}".` : summary,
+    text: !ai ? `${name}'s writing was scored from the pen measurements and the checks below.`
+      : adjusted ? `${summary} Based on the weighted scores of all four tasks, the result is “${TITLE[l]}”.` : summary,
   }
-}
-
-const RANGE: Record<Lv, [number, number]> = { g: [75, 100], a: [45, 74], r: [0, 44], n: [0, 100] }
-const clamp = (v: number, l: Lv) => Math.max(RANGE[l][0], Math.min(RANGE[l][1], v))
-
-/** Make every card agree with the deterministic checks (only ever makes a card stricter). */
-export function reconcileCards(cards: Card[], checks: { dictation?: { correct: number; total: number; level: Lv }; flipped: string[]; age: number }): Card[] {
-  return cards.map((c) => {
-    if (c.l === 'n') return c
-    if (c.short === 'Spelling' && checks.dictation && rank[checks.dictation.level] > rank[c.l]) {
-      const l = checks.dictation.level
-      return { ...c, l, score: clamp(c.score ?? LEVEL_SCORE[l]!, l), line: `Only ${checks.dictation.correct} of ${checks.dictation.total} dictated words were spelled correctly.` }
-    }
-    if (c.short === 'Letter reversals' && checks.age >= 8 && checks.flipped.length) {
-      const l: Lv = checks.flipped.length >= 3 ? 'r' : 'a'
-      if (rank[l] > rank[c.l]) return { ...c, l, score: clamp(c.score ?? LEVEL_SCORE[l]!, l), line: `Letters written the wrong way round: ${checks.flipped.join(', ')}.` }
-    }
-    return c
-  })
-}
-
-
-const levelOfScore = (v: number): Lv => (v >= 75 ? 'g' : v >= 45 ? 'a' : 'r')
-
-export function overallScore(ai: AiAssessment | null, cards: Card[], l: Lv): number | null {
-  const known = cards.filter((c) => c.score !== null)
-  const avg = known.length ? Math.round(known.reduce((a, c) => a + (c.score as number), 0) / known.length) : null
-  // without the AI there is no overall verdict, so no overall score either
-  if (!ai) return null
-  const v = ai.overall.score ?? avg
-  return v === null || l === 'n' ? v : clamp(v, l)
 }
 
 export interface GroupBar { title: string; sub: string; score: number | null; l: Lv }
@@ -176,9 +131,10 @@ export function buildAssessment(ai: AiAssessment | null, cards: Card[], l: Lv, a
     referral: own?.referral ?? referral,
     nextSteps: own?.nextSteps ?? next,
     groups: groups.map(([title, sub, ix]) => {
-      const ks = ix.map((i) => cards[i]).filter((c) => c && c.score !== null)
-      const score = ks.length ? Math.round(ks.reduce((a, c) => a + (c.score as number), 0) / ks.length) : null
-      return { title, sub, score, l: score === null ? 'n' : levelOfScore(score) }
+      const ks = ix.map((i) => cards[i]).filter((c) => c && c.score !== null && c.weight > 0)
+      const w = ks.reduce((a, c) => a + c.weight, 0)
+      const score = w ? Math.round(ks.reduce((a, c) => a + (c.score as number) * c.weight, 0) / w) : null
+      return { title, sub, score, l: score === null ? 'n' : levelOf(score) }
     }),
     flags: cards.filter((c) => c.l === 'a' || c.l === 'r'),
   }

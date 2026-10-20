@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banner } from '../components/Banner'
 import { Modal, btnGhost, btnPrimary } from '../components/Modal'
-import { LV, buildAssessment, buildCards, overallScore, overallView, reconcileCards, type Lv } from '../lib/cards'
+import { LV, buildAssessment, buildCards, overallView, type Lv } from '../lib/cards'
+import { SKILL_NAME, levelOf, scoreAssessment } from '../lib/scoring'
 import { caption, highlights } from '../lib/highlights'
 import { downloadPagePdf } from '../lib/pagePdf'
 import { buildTaskDetails } from '../lib/taskDetails'
@@ -82,16 +83,17 @@ export function ResultsScreen(p: Props) {
 
   // per-task detail first: its checks can make the skill cards and the verdict stricter
   const details = useMemo(() => buildTaskDetails(p.tasks, p.results, p.ai, p.child.age, p.demo), [p.tasks, p.results, p.ai, p.child.age, p.demo])
+  const sc = useMemo(() => scoreAssessment({ tasks: p.tasks, results: p.results, details, ai: p.ai, age: p.child.age, demo: p.demo }), [p.tasks, p.results, details, p.ai, p.child.age, p.demo])
   const cards = useMemo(() => {
-    const raw = buildCards(p.ai, p.agg, tracing, tracingTask.shape ?? 'shape', p.aiMissing)
     const flipped = new Set<string>()
     for (const d of details) d.flipped.forEach((c) => flipped.add(c))
     const dictation = details.find((d) => d.dictation)?.dictation
-    return reconcileCards(raw, { dictation, flipped: [...flipped], age: p.child.age })
-  }, [p.ai, p.agg, tracing, tracingTask.shape, p.aiMissing, details, p.child.age])
-  const ov = overallView(p.ai, name, p.aiMissing, cards)
+    const copy = details.find((d) => d.copy)?.copy
+    return buildCards(sc, p.ai, p.agg, tracing, tracingTask.shape ?? 'shape', p.child.age, [...flipped], dictation, copy, p.aiMissing)
+  }, [sc, p.ai, p.agg, tracing, tracingTask.shape, p.child.age, details, p.aiMissing])
+  const ov = overallView(p.ai, name, p.aiMissing, cards, sc)
   const O = LV[ov.l]
-  const score = overallScore(p.ai, cards, ov.l)
+  const score = sc.total
   const asmt = useMemo(() => buildAssessment(p.ai, cards, ov.l, ov.adjusted), [p.ai, cards, ov.l, ov.adjusted])
   const A = LV[asmt.l]
   const counts = (['g', 'a', 'r'] as Lv[]).map((l) => ({ l, n: cards.filter((c) => c.l === l).length, t: LV[l].rate }))
@@ -116,7 +118,9 @@ export function ResultsScreen(p: Props) {
     } catch { setMsg("Couldn't make the PDF. Please try again.") }
   }
 
-  const srcLabel = (s: 'ai' | 'pen' | 'check') => (s === 'pen' ? 'Measured from pen data' : p.demo ? 'Example (demo mode)' : 'AI review of the images')
+  const srcLabel = (s: 'ai' | 'pen' | 'check' | 'mix') =>
+    s === 'pen' ? 'Measured from pen data' : s === 'check' ? 'Checked against the right answers' : p.demo ? 'Example (demo mode)' : s === 'mix' ? 'AI review + pen measurements' : 'AI review of the images'
+  const pct = (w: number) => `${Math.round(w * 1000) / 10}%`
 
   return (
     <div className="absolute inset-0">
@@ -160,6 +164,36 @@ export function ResultsScreen(p: Props) {
         </div>
 
         {/* assessment */}
+        {/* how the total is worked out */}
+        <div className={`${card} flex animate-fade-up flex-col gap-3 px-[22px] py-5`} style={{ animationDelay: '.25s' }}>
+          <div className="text-[21px] font-bold">How the total score is worked out</div>
+          <div className="text-[15px] leading-[1.4] text-ink">Each task gets a score out of 100 from the handwriting signs it shows. The total adds up each task score × how much that task counts.</div>
+          <div className="grid grid-cols-[minmax(0,1fr)_80px_90px_80px] items-center gap-x-3 gap-y-2 text-[17px]">
+            <div className="text-[14px] font-bold text-ink">Task</div>
+            <div className="text-right text-[14px] font-bold text-ink">Score</div>
+            <div className="text-right text-[14px] font-bold text-ink">Counts</div>
+            <div className="text-right text-[14px] font-bold text-ink">Points</div>
+            {sc.tasks.map((t) => {
+              const def = p.tasks.find((d) => d.id === t.taskId)!
+              const TL = LV[t.score === null ? 'n' : levelOf(t.score)]
+              return (
+                <div key={t.taskId} className="contents">
+                  <div className="font-bold">{def.label}</div>
+                  <div className="text-right font-bold" style={{ color: TL.ink }}>{t.score ?? '–'}</div>
+                  <div className="text-right">× {pct(t.weight)}</div>
+                  <div className="text-right font-bold">{t.score === null ? '–' : (t.score * t.weight).toFixed(1)}</div>
+                </div>
+              )
+            })}
+            <div className="col-span-3 border-t-2 border-[#F6E3F9] pt-2 font-bold">Total score</div>
+            <div className="border-t-2 border-[#F6E3F9] pt-2 text-right text-[20px] font-bold" style={{ color: O.ink }}>{score ?? '–'}</div>
+          </div>
+          <div className="text-[14px] leading-[1.4] text-ink">
+            75–100 On track · 45–74 Watch · 0–44 Review.
+            {ov.l !== 'n' && score !== null && levelOf(score) !== ov.l && ' The result is stricter than the total because some skills on their own need attention.'}
+          </div>
+        </div>
+
         <div className={h2}>Assessment</div>
         <div className={`${card} flex animate-fade-up flex-col gap-4 px-[22px] py-5`} style={{ animationDelay: '.3s' }}>
           <div className="flex items-center gap-4 rounded-[22px] px-[18px] py-4" style={{ background: A.tint }}>
@@ -208,7 +242,7 @@ export function ResultsScreen(p: Props) {
                   <div className="text-[18px] font-bold leading-[1.2]">{k.title}</div>
                   <div className="self-start rounded-xl px-[10px] py-[2px] text-[14px] font-bold" style={{ background: L.tint, color: L.ink }}>{L.sym} {L.rate}</div>
                   <div className="text-[15px] leading-[1.35]">{k.line}</div>
-                  <div className="text-[13px] text-ink">{srcLabel(k.src)}</div>
+                  <div className="text-[13px] text-ink">{srcLabel(k.src)}{k.weight > 0 && ` · counts ${pct(k.weight)} of the total`}</div>
                 </div>
               </div>
             )
@@ -223,7 +257,8 @@ export function ResultsScreen(p: Props) {
         <div className={h2}>Writing samples, task by task</div>
         <div className="flex flex-col gap-[14px]">
           {details.map((d, di) => {
-            const L = LV[d.l]
+            const ts = sc.tasks.find((t) => t.taskId === d.r.taskId)
+            const L = LV[ts?.score != null ? levelOf(ts.score) : d.l]
             const boxes = d.def.id === 'tracing' ? [] : highlights(d.r.strokes, d.r.width, d.r.height)
             return (
               <div key={d.r.taskId} className={`${card} animate-fade-up p-4`} style={{ animationDelay: `${0.3 + di * 0.1}s` }}>
@@ -233,7 +268,10 @@ export function ResultsScreen(p: Props) {
                     <div className="text-[21px] font-bold leading-tight">{d.def.label}</div>
                     <div className="text-[15px] leading-tight text-ink">{d.asked}</div>
                   </div>
-                  <div className="flex items-center gap-2 rounded-[20px] px-[14px] py-1 text-[17px] font-bold" style={{ background: L.tint, color: L.ink }}><span>{L.sym}</span>{L.rate}</div>
+                  <div className="flex flex-col items-end gap-1">
+                    <div className="flex items-center gap-2 rounded-[20px] px-[14px] py-1 text-[17px] font-bold" style={{ background: L.tint, color: L.ink }}><span>{L.sym}</span>{L.rate}</div>
+                    {ts?.score != null && <div className="text-[15px] font-bold" style={{ color: L.ink }}>{ts.score}/100 · counts {pct(ts.weight)}</div>}
+                  </div>
                 </div>
                 <div className="flex gap-4">
                   <div className="w-[290px] flex-none">
@@ -244,6 +282,25 @@ export function ResultsScreen(p: Props) {
                       ))}
                     </div>
                     <div className="mt-1 text-[14px] leading-tight text-ink">{caption(d.r.taskId, boxes, d.r.trace, d.def.shape)}</div>
+                    {ts && ts.traits.length > 0 && (
+                      <div className="mt-3 flex flex-col gap-[6px] rounded-[14px] bg-[#FFF6FA] p-3">
+                        <div className="text-[15px] font-bold">Task score {ts.score}/100</div>
+                        {ts.traits.slice().sort((a, b) => b.weight - a.weight).map((t) => {
+                          const TL = LV[levelOf(t.score)]
+                          return (
+                            <div key={t.key} className="flex flex-col">
+                              <div className="flex items-center gap-2 text-[14px]">
+                                <span className="flex-1 font-bold">{SKILL_NAME[t.key]}</span>
+                                <span className="text-ink">{pct(t.weight)}</span>
+                                <span className="w-8 text-right font-bold" style={{ color: TL.ink }}>{t.score}</span>
+                              </div>
+                              <div className="h-[6px] overflow-hidden rounded-[3px] bg-[#F6E3F9]"><div className="h-full rounded-[3px]" style={{ width: `${t.score}%`, background: TL.dot }} /></div>
+                              <div className="text-[12px] leading-tight text-ink">{t.note}</div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="text-[17px] font-bold leading-snug">{d.headline}</div>

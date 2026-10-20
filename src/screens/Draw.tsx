@@ -35,6 +35,8 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
   const [warn, setWarn] = useState(false)
   const [toast, setToast] = useState('')
   const [confirmExit, setConfirmExit] = useState(false)
+  // a task with very little on it asks once "have you finished?"; tapping the tick again moves on
+  const askedFinished = useRef(false)
   const [busy, setBusy] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [cheer, setCheer] = useState<{ id: number; text: string } | null>(null)
@@ -85,6 +87,17 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
     const blob = await canvas.current.toPng()
     const trace = isT4 ? canvas.current.getTrace() : undefined
     const stats = computeTaskStats(strokes, w, metrics, !isT4, trace ? 100 - Math.round(trace.acc) : undefined, def.id !== 'letters')
+    const little =
+      def.id === 'letters' ? stats.glyphs < Math.min(8, Math.ceil((def.expectedLetters?.length ?? 10) / 2))
+      : def.id === 'copy' ? stats.glyphs < 8
+      : def.id === 'dictation' ? stats.rowsUsed < 3
+      : (trace?.cov ?? 0) < 40
+    if (little && !askedFinished.current) {
+      askedFinished.current = true
+      setBusy(false)
+      say(isT4 ? 'Have you finished? Keep tracing, or tap the tick again' : isT3 ? 'Have you written all the words? Tap the tick again if you are done' : 'Have you finished? Write a bit more, or tap the tick again')
+      return
+    }
     onComplete({
       taskId: def.id, blob, url: URL.createObjectURL(blob), metrics, strokes, width: w, height: h,
       trace, stats,
