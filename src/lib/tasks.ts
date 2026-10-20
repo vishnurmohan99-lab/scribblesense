@@ -42,7 +42,7 @@ export function buildTasks(age: number): TaskDef[] {
     {
       key: 't1', id: 'letters', label: 'Letters', sub: 'Letters',
       prompt: c.t1, speakText: c.t1,
-      aiInstruction: `Letters from memory on lined paper: "${c.t1}". Expected letters, in order: ${letters.join(' ')}.`,
+      aiInstruction: `Letters from memory on lined paper: "${c.t1}". Expected letters (in any order; do not judge the order): ${letters.join(' ')}.`,
       countsLetters: true, expectedLetters: letters,
     },
     {

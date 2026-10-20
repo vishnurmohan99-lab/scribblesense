@@ -106,9 +106,8 @@ export function scoreAssessment(opts: {
   const aiSpacing = aiScore(ai, ['spacing'])
   // reversals are judged over the whole test: the same letter backwards in every task is one habit, not three
   const flipped = new Set<string>(details.flatMap((d) => d.flipped))
-  const maybe = (details.find((d) => d.letters)?.letters?.maybeReversed ?? []).filter((x) => !flipped.has(x.letter))
-  const allFlips = [...flipped, ...maybe.map((x) => `${x.letter}?`)]
-  const reversal: [number, string] = [reversalScore(flipped.size + 0.5 * maybe.length, age), allFlips.length ? `Across all tasks: ${allFlips.join(', ')} the wrong way round` : 'None the wrong way round']
+  const allFlips = [...flipped]
+  const reversal: [number, string] = [reversalScore(flipped.size, age), allFlips.length ? `Across all tasks: ${allFlips.join(', ')} the wrong way round` : 'None the wrong way round']
 
   const taskScores: TaskScore[] = tasks.map((def) => {
     const r = results.find((x) => x.taskId === def.id)

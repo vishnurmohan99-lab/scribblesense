@@ -16,8 +16,7 @@ export interface LetterCheck {
   flipped: string[]
   misshapen: string[]
   unreadable: number
-  outOfOrder: number
-  /** missing letters whose mirror image was written in their place (e.g. a "d" right after "a" with no b): maybe reversed */
+  /** missing letters whose mirror shape was written once (a q shape and no p): maybe written the wrong way round */
   maybeReversed: { letter: string; as: string }[]
   level: Lv
 }
@@ -125,33 +124,29 @@ export function checkLetters(expected: string[], rep: TaskReport | undefined, ag
       if (m && read.filter((c) => norm(c) === f).length === 1) { read[read.findIndex((c) => norm(c) === f)] = m; flipped[i] = m }
       continue
     }
-    const k = read.findIndex((c) => !!MIRROR[f.toLowerCase()]?.includes(c.toLowerCase()))
+    // prefer a mirror shape written twice (two q shapes: one is the reversed p), else the direct mirror (q for p)
+    const mirrors = (MIRROR[f.toLowerCase()] ?? []).map(norm)
+    const c = mirrors.find((x) => read.filter((r) => norm(r) === x).length >= 2) ?? mirrors[0]
+    const k = c ? read.findIndex((r) => norm(r) === c) : -1
     if (k >= 0) read[k] = f
+  }
+  // Reversed p/q, b/d, s/z and n/u are found from what was written, never from where a letter sits in
+  // the alphabet (children may write the letters in any order). Each letter is asked for once, so:
+  // - a mirror shape written twice while its partner is missing (two q shapes, no p): one is a reversed p
+  // - written once while its partner is missing (a q shape, no p): it may be a reversed p or p was left
+  //   out; that is only a note to check by eye and does not change any score
+  const count = (x: string) => read.filter((c) => norm(c) === x).length
+  const maybeReversed: LetterCheck['maybeReversed'] = []
+  for (const e of expected) {
+    const m = norm(e)
+    const c = (MIRROR[m.toLowerCase()] ?? []).slice(0, 1).map(norm)[0]
+    if (!c || count(m) || flipped.includes(m) || !expected.some((x) => norm(x) === c)) continue
+    if (count(c) >= 2) { read[read.findIndex((x) => norm(x) === c)] = m; flipped.push(m) }
+    else if (count(c) === 1 && !flipped.includes(c)) maybeReversed.push({ letter: e, as: c })
   }
   const seen = new Set(read.filter((c) => c !== '?').map(norm))
   const misshapen = singleLetters(rep.misshapen).map(norm)
   const missing = expected.filter((c) => !seen.has(norm(c)))
-
-  // letters written before a letter that should come earlier (e.g. "a b d c")
-  let outOfOrder = 0
-  let last = -1
-  for (const c of read) {
-    const i = expected.findIndex((e) => norm(e) === norm(c))
-    if (i < 0) continue
-    if (i < last) outOfOrder++
-    else last = i
-  }
-
-  // a missing letter whose mirror image sits right next to its alphabet neighbour ("a d e" with no b)
-  // may be that letter written the wrong way round; a picture alone cannot tell a reversed b from a d
-  const idx = (c: string) => expected.findIndex((e) => norm(e) === norm(c))
-  const maybeReversed: LetterCheck['maybeReversed'] = []
-  for (const m of missing) {
-    const mi = idx(m)
-    const k = read.findIndex((c, j) => !!MIRROR[m.toLowerCase()]?.includes(c.toLowerCase()) &&
-      ((j > 0 ? idx(read[j - 1]) === mi - 1 : mi === 0) || (j + 1 < read.length && idx(read[j + 1]) === mi + 1)))
-    if (k >= 0) maybeReversed.push({ letter: m, as: read[k] })
-  }
 
   const tiles = expected.map((ch) => ({
     ch,
@@ -165,9 +160,7 @@ export function checkLetters(expected: string[], rep: TaskReport | undefined, ag
   const flips = flipped.length
   if (age >= 8) level = worse(level, flips >= 3 ? 'r' : flips >= 1 ? 'a' : 'g')
   else level = worse(level, flips >= 4 ? 'a' : 'g')
-  if (outOfOrder >= 3) level = worse(level, 'a')
-  if (age >= 8 && maybeReversed.length) level = worse(level, 'a')
-  return { tiles, read: literal, missing, flipped, misshapen, unreadable, outOfOrder, maybeReversed, level }
+  return { tiles, read: literal, missing, flipped, misshapen, unreadable, maybeReversed, level }
 }
 
 const normWord = (w: string) => w.toLowerCase().replace(/[^a-z0-9']/g, '')

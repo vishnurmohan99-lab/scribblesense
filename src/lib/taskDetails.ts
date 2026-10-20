@@ -96,13 +96,12 @@ export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: Ai
           letters.missing.length ? `${list(letters.missing)} not found (left out, or too unclear to read).` : 'None. Every letter was found.')
         if (letters.maybeReversed.length) {
           const mr = letters.maybeReversed
-          chk('maybe reversed', age >= 8 ? 'a' : 'g', `${mr.map((x) => `the “${x.as}” where ${x.letter} belongs`).join(', ')} may be ${list(mr.map((x) => x.letter))} written the wrong way round. Worth checking by eye.`)
+          chk('maybe reversed', 'g', `${list(mr.map((x) => x.letter))} not written, but there is a ${list(mr.map((x) => `“${x.as}”`))} shape that may be ${list(mr.map((x) => x.letter))} written the wrong way round. Worth checking by eye.`)
         }
         if (letters.unreadable) chk('unreadable', 'a', `${letters.unreadable} letter shape${letters.unreadable > 1 ? 's' : ''} could not be read.`)
         chk('reversed', letters.flipped.length ? (age >= 8 ? (letters.flipped.length >= 3 ? 'r' : 'a') : 'g') : 'g',
           letters.flipped.length ? `${list(letters.flipped)} written the wrong way round.${age < 8 ? ' (Common at this age.)' : ''}` : 'None written the wrong way round.')
         if (letters.misshapen.length) chk('misshapen', 'a', `${list(letters.misshapen)} hard to recognise or badly formed.`)
-        chk('order', letters.outOfOrder >= 3 ? 'a' : 'g', letters.outOfOrder ? `${letters.outOfOrder} letter${letters.outOfOrder > 1 ? 's' : ''} written out of order.` : 'Letters are in the right order.')
       }
     }
     if (def.id === 'copy' && def.sentence) {
