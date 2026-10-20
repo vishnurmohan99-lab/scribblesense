@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banner } from '../components/Banner'
 import { Modal, btnGhost, btnPrimary } from '../components/Modal'
 import { LV, buildAssessment, buildCards, overallScore, overallView, reconcileCards, type Lv } from '../lib/cards'
 import { caption, highlights } from '../lib/highlights'
-import { downloadPdf } from '../lib/pdf'
+import { downloadPagePdf } from '../lib/pagePdf'
 import { buildTaskDetails } from '../lib/taskDetails'
 import type { TileState } from '../lib/checks'
 import type { AggregateMetrics } from '../lib/metrics'
@@ -75,6 +75,7 @@ export function ResultsScreen(p: Props) {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [confirm, setConfirm] = useState<'delete' | 'retake' | 'leave' | null>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
   const name = p.child.firstName.trim() || 'your child'
   const tracingTask = p.tasks.find((t) => t.key === 't4')!
   const tracing = p.results.find((r) => r.taskId === 'tracing')?.trace
@@ -101,20 +102,15 @@ export function ResultsScreen(p: Props) {
     setSaving(false)
   }
   async function pdf() {
+    if (!pageRef.current) return
     try {
       setMsg('Making the PDF…')
-      await downloadPdf({
-        child: p.child, dateLabel: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-        durationLabel: fmtDur(p.durationSec), overall: { title: ov.title, text: ov.text, l: ov.l }, overallScore: score,
-        assessment: { risk: asmt.risk, referral: asmt.referral, nextSteps: asmt.nextSteps, groups: asmt.groups.map((g) => ({ title: g.title, score: g.score })) },
-        cards, agg: p.agg, demo: p.demo, tips: p.ai?.tips ?? [],
-        samples: [],
-        details: details.map((d) => ({
-          title: `Task ${d.n}: ${d.def.label}`, l: d.l, headline: d.facts ? `${d.headline} (${d.facts})` : d.headline, asked: d.asked,
-          written: d.written, words: d.dictation?.words,
-          lines: d.rows.map((x) => `${x.kind}: ${x.text}${x.src === 'pen' ? ' (measured)' : x.src === 'check' ? ' (checked)' : x.src === 'both' ? ' (AI + measured)' : ''}`),
-          image: d.r.blob,
-        })),
+      const date = new Date()
+      await downloadPagePdf(pageRef.current, {
+        title: 'Handwriting screening report',
+        who: `${name} · Age ${p.child.age} · ${p.child.hand}-handed`,
+        when: `${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}\nTook ${fmtDur(p.durationSec)}`,
+        fileName: `scribblesense-${p.child.firstName.replace(/[^\w-]+/g, '_')}-${date.toISOString().slice(0, 10)}.pdf`,
       })
       setMsg('')
     } catch { setMsg("Couldn't make the PDF. Please try again.") }
@@ -125,7 +121,7 @@ export function ResultsScreen(p: Props) {
   return (
     <div className="absolute inset-0">
       <Banner title={`Results for ${name}`} sub={`Age ${p.child.age} · ${p.child.hand}-handed · Grown-ups only`} onBack={() => setConfirm('leave')} />
-      <div className="absolute inset-x-0 bottom-0 top-[184px] flex flex-col gap-[18px] overflow-y-auto px-7 pb-10 pt-[6px]">
+      <div ref={pageRef} className="absolute inset-x-0 bottom-0 top-[184px] flex flex-col gap-[18px] overflow-y-auto px-7 pb-10 pt-[6px]">
         {p.demo && (
           <div className="rounded-2xl border-[3px] border-concern bg-concern-tint px-4 py-2 text-[18px] font-bold text-concern-ink">
             Demo mode: the AI has not looked at {name}'s writing. Skills marked “Example” are made-up sample results, and the samples below show pen measurements only. Sign in for a real assessment.
@@ -137,7 +133,7 @@ export function ResultsScreen(p: Props) {
               {p.aiStatus === 'running' ? 'The AI review is still running. This page fills in by itself when it is ready.' : 'The AI review did not finish.'}
             </div>
             {p.aiStatus !== 'running' && (
-              <button onClick={p.onRetryAi} className="h-12 rounded-[24px] bg-pink px-5 text-[18px] font-bold text-white">Try AI review again</button>
+              <button data-pdf-skip onClick={p.onRetryAi} className="h-12 rounded-[24px] bg-pink px-5 text-[18px] font-bold text-white">Try AI review again</button>
             )}
           </div>
         )}
@@ -325,14 +321,14 @@ export function ResultsScreen(p: Props) {
           </>
         )}
 
-        <div className="mt-2 grid grid-cols-3 gap-3">
+        <div data-pdf-skip className="mt-2 grid grid-cols-3 gap-3">
           <button onClick={save} disabled={saving || p.saved || !p.canSave} className="flex h-[62px] items-center justify-center rounded-[30px] bg-[rgba(217,22,86,0.8)] px-3 text-[21px] font-bold text-white shadow-[0_4px_4px_rgba(0,0,0,.25)] disabled:opacity-50">{p.saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save report'}</button>
           <button onClick={pdf} className="flex h-[62px] items-center justify-center rounded-[30px] border-[3px] border-pink bg-white px-3 text-[21px] font-bold text-pink-dark">Share as PDF</button>
           <button onClick={() => setConfirm('retake')} className="flex h-[62px] items-center justify-center rounded-[30px] border-[3px] border-[#CFC2D6] bg-white px-3 text-[21px] font-bold">Retake test</button>
         </div>
-        {msg && <div className="text-[19px] font-bold">{msg}</div>}
-        {!p.canSave && !p.saved && <div className="text-[17px] text-ink">{p.demo ? 'Demo mode: nothing is stored.' : 'Nothing to save yet.'}</div>}
-        {p.saved && <button className="self-start text-[18px] font-bold text-concern-ink underline" onClick={() => setConfirm('delete')}>Delete this child's data</button>}
+        {msg && <div data-pdf-skip className="text-[19px] font-bold">{msg}</div>}
+        {!p.canSave && !p.saved && <div data-pdf-skip className="text-[17px] text-ink">{p.demo ? 'Demo mode: nothing is stored.' : 'Nothing to save yet.'}</div>}
+        {p.saved && <button data-pdf-skip className="self-start text-[18px] font-bold text-concern-ink underline" onClick={() => setConfirm('delete')}>Delete this child's data</button>}
         <div className="border-t-2 border-[#EECBF4] pt-3 text-[17px] leading-[1.5] text-ink">
           This is a screening tool, not a medical diagnosis. Pen measurements (speed, pauses, pressure, tracing) come from your stylus data; the other skills are judged by AI from the writing samples and should be checked by an adult.
         </div>
