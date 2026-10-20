@@ -32,6 +32,7 @@ export interface TaskDetail {
 const fromAi = (l: Level): Lv => (l === 'good' ? 'g' : l === 'watch' ? 'a' : 'r')
 const lvOf = (rows: DetailRow[]) => rows.reduce<Lv>((a, r) => worse(a, r.l), 'g')
 const list = (xs: string[]) => xs.join(', ')
+const mirrorNote = (xs?: string[]) => (xs?.length ? ` (${list(xs)} the wrong way round)` : '')
 
 /** Measures taken from the pen data (no AI), phrased for the adult. */
 function measuredRows(def: TaskDef, r: TaskResult): DetailRow[] {
@@ -113,7 +114,7 @@ export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: Ai
       } else if (copy) {
         const rev = copy.ops.filter((o) => o.kind === 'reversal').length
         facts = `${copy.correct} of ${copy.total} words copied correctly${rev ? ` (${rev} with a letter the wrong way round)` : ''}`
-        const wrong = copy.ops.filter((o) => o.kind === 'wrong').map((o) => `“${o.expected}” as “${o.written}”`)
+        const wrong = copy.ops.filter((o) => o.kind === 'wrong').map((o) => `“${o.expected}” as “${o.written}”${mirrorNote(o.mirrored)}`)
         const missing = copy.ops.filter((o) => o.kind === 'missing').map((o) => `“${o.expected}”`)
         const extra = copy.ops.filter((o) => o.kind === 'extra').map((o) => `“${o.written}”`)
         chk('copying', copy.level, !wrong.length && !missing.length && !extra.length ? 'Every word was copied correctly.' : [
@@ -129,7 +130,7 @@ export function buildTaskDetails(tasks: TaskDef[], results: TaskResult[], ai: Ai
       if (dictation) {
         const rev = dictation.words.filter((w) => w.status === 'reversal').length
         facts = `${dictation.correct} of ${dictation.total} words spelled correctly${rev ? ` (${rev} with a letter the wrong way round)` : ''}`
-        const wrong = dictation.words.filter((w) => !w.correct).map((w) => (w.written ? `“${w.expected}” as “${w.written}”` : `“${w.expected}” not written`))
+        const wrong = dictation.words.filter((w) => !w.correct).map((w) => (w.written ? `“${w.expected}” as “${w.written}”${mirrorNote(w.mirrored)}` : `“${w.expected}” not written`))
         chk('spelling', dictation.level, wrong.length ? `Spelled wrongly: ${list(wrong)}.` : 'Every word was spelled correctly.')
       }
       const flips = Array.from(new Set([...(dictation?.reversed ?? []), ...(rep?.flipped ?? [])]))

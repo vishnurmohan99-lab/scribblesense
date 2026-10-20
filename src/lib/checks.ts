@@ -27,6 +27,8 @@ export interface WordOp {
   kind: 'ok' | 'reversal' | 'wrong' | 'missing' | 'extra'
   expected?: string
   written?: string
+  /** for a wrong word: letters that also look written the wrong way round */
+  mirrored?: string[]
 }
 
 export interface CopyCheck {
@@ -49,6 +51,8 @@ export interface DictationWord {
   status: 'ok' | 'reversal' | 'wrong' | 'missing'
   /** spelled correctly (a reversed letter is not a spelling mistake) */
   correct: boolean
+  /** for a misspelled word: letters that also look written the wrong way round */
+  mirrored?: string[]
 }
 
 export interface DictationCheck {
@@ -97,9 +101,17 @@ export function checkLetters(expected: string[], rep: TaskReport | undefined, ag
   if (!rep?.read) return null
   const caseSensitive = expected.some((c) => c !== c.toLowerCase())
   const norm = (c: string) => (caseSensitive ? c : c.toLowerCase())
-  const read = letterTokens(rep.read)
-  const seen = new Set(read.filter((c) => c !== '?').map(norm))
+  const literal = letterTokens(rep.read)
+  const read = literal.slice()
   const flipped = singleLetters(rep.flipped).map(norm)
+  // a letter the AI calls reversed but transcribed as its mirror ("z" for a backwards s) was written:
+  // that token counts for the reversed letter, not for the mirror letter
+  for (const f of flipped) {
+    if (read.some((c) => norm(c) === f)) continue
+    const k = read.findIndex((c) => !!MIRROR[f.toLowerCase()]?.includes(c.toLowerCase()))
+    if (k >= 0) read[k] = f
+  }
+  const seen = new Set(read.filter((c) => c !== '?').map(norm))
   const misshapen = singleLetters(rep.misshapen).map(norm)
   const missing = expected.filter((c) => !seen.has(norm(c)))
 
@@ -138,7 +150,7 @@ export function checkLetters(expected: string[], rep: TaskReport | undefined, ag
   else level = worse(level, flips >= 4 ? 'a' : 'g')
   if (outOfOrder >= 3) level = worse(level, 'a')
   if (age >= 8 && maybeReversed.length) level = worse(level, 'a')
-  return { tiles, read, missing, flipped, misshapen, unreadable, outOfOrder, maybeReversed, level }
+  return { tiles, read: literal, missing, flipped, misshapen, unreadable, outOfOrder, maybeReversed, level }
 }
 
 const normWord = (w: string) => w.toLowerCase().replace(/[^a-z0-9']/g, '')
@@ -161,6 +173,23 @@ const subCost = (a: string, b: string) =>
   : 0.2 + 0.8 * (lev(a, b) / Math.max(a.length, b.length, 1))
 const words = (s: string) => s.split(/\s+/).map(normWord).filter(Boolean)
 
+/**
+ * For a misspelled word: expected letters that seem to be written the wrong way round anyway
+ * ("ztr" for "star": turning the z back into an s brings it closer to the word).
+ */
+function mirrorHint(expected: string, written: string): string[] {
+  const out: string[] = []
+  let w = written
+  for (let i = 0; i < w.length; i++) {
+    for (const [letter, mirrors] of Object.entries(MIRROR)) {
+      if (!mirrors.includes(w[i]) || !expected.includes(letter)) continue
+      const fixed = w.slice(0, i) + letter + w.slice(i + 1)
+      if (lev(expected, fixed) < lev(expected, w)) { w = fixed; out.push(letter); break }
+    }
+  }
+  return Array.from(new Set(out))
+}
+
 /** Word-by-word comparison of the copied sentence (edit distance over words). */
 export function checkCopy(sentence: string, rep: TaskReport | undefined): CopyCheck | null {
   if (!rep?.written) return null
@@ -170,16 +199,32 @@ export function checkCopy(sentence: string, rep: TaskReport | undefined): CopyCh
   const w = raw.map(normWord)
   const n = e.length, m = w.length
   const d: number[][] = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)))
+  // a word split by stray gaps ("z at" for "sat", "m a t") may match as one word, at a small cost per gap
+  const SPLIT = 0.15
+  const JOIN = [2, 3]
+  const joinCost = (i: number, j: number, k: number) => (j >= k ? subCost(e[i - 1], w.slice(j - k, j).join('')) + SPLIT * (k - 1) : Infinity)
   for (let i = 1; i <= n; i++)
     for (let j = 1; j <= m; j++)
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + subCost(e[i - 1], w[j - 1]))
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + subCost(e[i - 1], w[j - 1]),
+        ...JOIN.map((k) => (j >= k ? d[i - 1][j - k] + joinCost(i, j, k) : Infinity)))
   const ops: WordOp[] = []
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
+  /** compare expected word i with what was written (normalised `wr`, shown to the adult as `shown`) */
+  const op = (i: number, wr: string, shown: string): WordOp => {
+    const ex = e[i]
+    const kind = ex === wr ? 'ok' : reversalOnly(ex, wr) ? 'reversal' : 'wrong'
+    const mirrored = kind === 'wrong' ? mirrorHint(ex, wr) : []
+    return { kind, expected: exp[i], written: shown, ...(mirrored.length ? { mirrored } : {}) }
+  }
   let i = n, j = m
   while (i > 0 || j > 0) {
     if (i > 0 && j > 0 && near(d[i][j], d[i - 1][j - 1] + subCost(e[i - 1], w[j - 1]))) {
-      ops.unshift({ kind: e[i - 1] === w[j - 1] ? 'ok' : reversalOnly(e[i - 1], w[j - 1]) ? 'reversal' : 'wrong', expected: exp[i - 1], written: raw[j - 1] })
+      ops.unshift(op(i - 1, w[j - 1], raw[j - 1]))
       i--; j--
+    } else if (i > 0 && JOIN.some((k) => j >= k && near(d[i][j], d[i - 1][j - k] + joinCost(i, j, k)))) {
+      const k = JOIN.find((k) => j >= k && near(d[i][j], d[i - 1][j - k] + joinCost(i, j, k)))!
+      ops.unshift(op(i - 1, w.slice(j - k, j).join(''), raw.slice(j - k, j).join(' ')))
+      i--; j -= k
     } else if (i > 0 && near(d[i][j], d[i - 1][j] + 1)) {
       ops.unshift({ kind: 'missing', expected: exp[i - 1] })
       i--
@@ -189,7 +234,8 @@ export function checkCopy(sentence: string, rep: TaskReport | undefined): CopyCh
     }
   }
   const correct = ops.filter((o) => o.kind === 'ok' || o.kind === 'reversal').length
-  const reversed = Array.from(new Set(ops.flatMap((o) => (o.kind === 'reversal' ? reversalOnly(normWord(o.expected!), normWord(o.written!)) ?? [] : []))))
+  const reversed = Array.from(new Set(ops.flatMap((o) =>
+    o.kind === 'reversal' ? reversalOnly(normWord(o.expected!), normWord(o.written!.replace(/\s+/g, ''))) ?? [] : o.mirrored ?? [])))
 
   // letters copied in the right order (longest common subsequence), ignoring spaces
   const ec = e.join(''), wc = w.join('')
@@ -216,10 +262,11 @@ export function checkDictation(expected: string[], rep: TaskReport | undefined):
     const written = (hit?.written ?? '').replace(/\s+/g, '')
     const a = normWord(ex), b = normWord(written)
     const status: DictationWord['status'] = !b ? 'missing' : a === b ? 'ok' : reversalOnly(a, b) ? 'reversal' : 'wrong'
-    return { expected: ex, written, status, correct: status === 'ok' || status === 'reversal' }
+    const mirrored = status === 'wrong' ? mirrorHint(a, b) : []
+    return { expected: ex, written, status, correct: status === 'ok' || status === 'reversal', ...(mirrored.length ? { mirrored } : {}) }
   })
   const correct = list.filter((w) => w.correct).length
-  const reversed = Array.from(new Set(list.flatMap((w) => (w.status === 'reversal' ? reversalOnly(normWord(w.expected), normWord(w.written)) ?? [] : []))))
+  const reversed = Array.from(new Set(list.flatMap((w) => (w.status === 'reversal' ? reversalOnly(normWord(w.expected), normWord(w.written)) ?? [] : w.mirrored ?? []))))
   const ratio = correct / expected.length
   return { words: list, correct, total: expected.length, reversed, level: ratio >= 0.8 ? 'g' : ratio >= 0.6 ? 'a' : 'r' }
 }
