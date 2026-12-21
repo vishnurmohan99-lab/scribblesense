@@ -115,7 +115,7 @@ export function DrawScreen({ def, index, allowAnyPointer, onComplete, onExit }: 
   const ringW = trace.off || trace.cov >= 90 ? 8 : 0
   const ringC = trace.off ? '#E0314B' : '#3F9D62'
   const glowC = trace.off ? 'rgba(224,49,75,.28)' : trace.cov >= 90 ? 'rgba(46,158,99,.25)' : 'transparent'
-  const hint = isT4 ? 'Start at the green dot and trace the star' : allowAnyPointer ? 'Write here. Pencil, finger or mouse.' : 'Use your pencil. Rest your hand on the screen.'
+  const hint = isT4 ? `Start at the green dot and trace the ${def.shape ?? 'shape'}` : allowAnyPointer ? 'Write here. Pencil, finger or mouse.' : 'Use your pencil. Rest your hand on the screen.'
 
   const iconBtn = 'flex h-14 w-14 items-center justify-center rounded-[18px] bg-[#FCE9F1]'
 
